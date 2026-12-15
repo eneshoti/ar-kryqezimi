@@ -11,7 +11,10 @@ Projekt semestral, lënda Virtual Reality and Augmented Reality, AAB. Autor: Ene
 5. "Pamje 3D pa AR" punon kudo si rezervë (tërhiq për rrotullim, prek makinat).
 
 ## Struktura
-- `index.html`: gjithë logjika dhe modelet e automjeteve (të ndërtuara me gjeometri three.js). Skenarët janë e dhënë JSON në krye të skedarit.
+- `index.html`: nisja e aplikacionit, skena 3D, ndërfaqja dhe rrjedha e përvojës AR.
+- `js/scenarios.js`: të dhënat e tre skenarëve të kryqëzimit.
+- `js/traffic-rules.js`: logjika e pavarur për rendin e kalimit dhe validimin e varësive.
+- `tests/traffic-rules.test.js`: testet automatike të rregullave dhe skenarëve realë.
 - `lib/`: three.js r137, GLTFLoader, RGBELoader.
 - `models/`: modelet 3D (automjete, ndërtesa dhe objekte nga Sketchfab, `sky.hdr` nga Poly Haven). Nëse nuk ngarkohen, aplikacioni përdor modele të thjeshta të krijuara me kod.
 - `CREDITS.md`: burimet dhe licencat.
@@ -22,3 +25,13 @@ Projekt semestral, lënda Virtual Reality and Augmented Reality, AAB. Autor: Ene
 
 ## Ndriçimi
 Nëse faqja duket shumë e ndritshme ose e errët, shto `?exp=0.6` (më e errët) ose `?exp=1.0` (më e ndritshme) në fund të linkut.
+
+## Testet automatike
+
+Kërkohet Node.js 18 ose më i ri. Nga rrënja e projektit ekzekuto:
+
+```bash
+node --test tests/traffic-rules.test.js
+```
+
+Testet kontrollojnë rendin e kalimit, automjetet bllokuese, varësitë rrethore, referencat që mungojnë dhe vlefshmërinë e tre skenarëve të projektit.

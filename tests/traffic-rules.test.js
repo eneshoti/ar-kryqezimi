@@ -31,3 +31,20 @@ test('raporton referencat që mungojnë', () => {
 test('pranon skenarët e vlefshëm të projektit', () => {
   for (const scenario of scenarios) assert.deepEqual(rules.validoSkenarin(scenario), []);
 });
+
+const realScenarios = require('../js/scenarios.js');
+
+test('të gjithë skenarët realë janë të vlefshëm', () => {
+  assert.equal(realScenarios.length, 3);
+  for (const scenario of realScenarios) {
+    assert.deepEqual(rules.validoSkenarin(scenario), []);
+  }
+});
+
+test('të gjithë skenarët realë kanë rend kalimi të plotë', () => {
+  for (const scenario of realScenarios) {
+    const result = rules.llogaritRradhen(scenario);
+    assert.equal(result.gabim, null);
+    assert.equal(result.radha.flat().length, scenario.cars.length);
+  }
+});

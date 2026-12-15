@@ -35,7 +35,7 @@ test('pranon skenarët e vlefshëm të projektit', () => {
 const realScenarios = require('../js/scenarios.js');
 
 test('të gjithë skenarët realë janë të vlefshëm', () => {
-  assert.equal(realScenarios.length, 3);
+  assert.equal(realScenarios.length, 12);
   for (const scenario of realScenarios) {
     assert.deepEqual(rules.validoSkenarin(scenario), []);
   }

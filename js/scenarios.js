@@ -1,24 +1,56 @@
-/* Të dhënat e skenarëve të kryqëzimit.
- * Ky modul nuk varet nga Three.js dhe mund të testohet veçmas me Node.js.
- */
+/* Skenarë mësimorë për kryqëzime. Varësitë y[A] tregojnë automjetet që A duhet t'i lërë të kalojnë. */
 (function (root) {
   "use strict";
-
   const scenarios = [
-{t:'Përparësi nga e djathta',cars:[['A','S','straight','sedan',0xd94f3d],['B','E','straight','suv',0x2d8fe0],['C','W','straight','moto',0xf2b134]],
- y:{A:['B'],B:[],C:['A']},
- r:{'A>B':'B vjen nga e djathta e A. Në kryqëzim pa shenja, ai që vjen nga e djathta ka përparësi.','C>A':'A vjen nga e djathta e C, ndaj C duhet të presë.'},
- ok:{B:'B kalon i pari: nga e djathta e tij nuk vjen askush.',A:'A kalon tani: B, që vinte nga e djathta, tashmë kaloi.',C:'C kalon i fundit: A, që vinte nga e djathta e tij, tashmë kaloi.'}},
-{t:'Shenja STOP',stop:'S',prio:['E','W'],cars:[['A','S','straight','truck',0xc0392b],['B','E','straight','van',0x2d8fe0],['C','W','straight','bus',0x2aa57a]],
- y:{A:['B','C'],B:[],C:[]},
- r:{'A>B':'A ka STOP: ndalon dhe i jep përparësi B, që është në rrugën kryesore.','A>C':'A ka STOP: ndalon dhe i jep përparësi C, që është në rrugën kryesore.'},
- ok:{B:'B kalon: është në rrugën kryesore dhe nuk pret askënd.',C:'C kalon: rruga kryesore ka përparësi. B dhe C nuk e pengojnë njëri-tjetrin.',A:'A kalon i fundit: ndaloi te STOP dhe rruga kryesore u lirua.'}},
-{t:'Kthim majtas',cars:[['A','S','left','sedan',0xd94f3d],['B','N','straight','van',0x7a5cd6],['C','E','straight','moto',0xf2b134]],
- y:{A:['B','C'],B:[],C:['B']},
- r:{'A>B':'A kthen majtas: i jep përparësi makinës që vjen përballë (B).','A>C':'C vjen nga e djathta e A, ndaj ka përparësi.','C>B':'B vjen nga e djathta e C, ndaj C pret.'},
- ok:{B:'B kalon i pari: drejt dhe pa askënd nga e djathta.',C:'C kalon: B, që vinte nga e djathta, tashmë kaloi.',A:'A kthen majtas i fundit: B dhe C kaluan.'}}
-];
-
+    {t:'Përparësi nga e djathta',cars:[['A','S','straight','sedan',0xd94f3d],['B','E','straight','suv',0x2d8fe0],['C','W','straight','moto',0xf2b134]],
+      y:{A:['B'],B:[],C:['A']},
+      r:{'A>B':'B vjen nga e djathta e A. Në kryqëzim pa shenja, ai që vjen nga e djathta ka përparësi.','C>A':'A vjen nga e djathta e C, ndaj C duhet të presë.'},
+      ok:{B:'B kalon i pari: nga e djathta e tij nuk vjen askush.',A:'A kalon tani: B, që vinte nga e djathta, tashmë kaloi.',C:'C kalon i fundit: A, që vinte nga e djathta e tij, tashmë kaloi.'}},
+    {t:'Shenja STOP në rrugën dytësore',stop:'S',prio:['E','W'],cars:[['A','S','straight','truck',0xc0392b],['B','E','straight','van',0x2d8fe0],['C','W','straight','bus',0x2aa57a]],
+      y:{A:['B','C'],B:[],C:[]},
+      r:{'A>B':'A ka STOP: ndalon dhe i jep përparësi trafikut në rrugën kryesore.','A>C':'A ka STOP: duhet të presë edhe C që po lëviz në rrugën kryesore.'},
+      ok:{B:'B lëviz në rrugën kryesore dhe nuk ka konflikt me automjetet e tjera.',C:'C lëviz në rrugën kryesore; A ende duhet të presë.',A:'A kalon pasi rruga kryesore është liruar.'}},
+    {t:'Kthim majtas përballë drejt',cars:[['A','S','left','sedan',0xd94f3d],['B','N','straight','van',0x7a5cd6],['C','E','straight','moto',0xf2b134]],
+      y:{A:['B','C'],B:[],C:['B']},
+      r:{'A>B':'A kthen majtas dhe duhet t’i japë përparësi trafikut përballë që vazhdon drejt.','A>C':'C vjen nga e djathta e A në këtë kryqëzim pa sinjalizim.','C>B':'B vjen nga e djathta e C.'},
+      ok:{B:'B vazhdon drejt dhe nuk ka bllokues.',C:'C kalon pasi B, që i vinte nga e djathta, ka kaluar.',A:'A kthen majtas pasi ka kaluar trafiku me përparësi.'}},
+    {t:'Semafor: jeshile kundër të kuqes',cars:[['A','N','straight','sedan',0x2aa57a],['B','E','straight','suv',0xd94f3d],['C','S','left','van',0x2d8fe0]],
+      y:{A:[],B:['A'],C:['A']},
+      r:{'B>A':'B ka të kuqe dhe duhet të presë automjetin që ka sinjalin jeshil.','C>A':'C ka të kuqe; nuk lejohet të hyjë në kryqëzim.'},
+      ok:{A:'A ka sinjal jeshil dhe kalon i pari.',B:'B kalon vetëm pasi sinjali i tij lejon lëvizjen (ky skenar paraqet fazën pasuese).',C:'C kalon pasi përfundon konflikti me A.'}},
+    {t:'Shenja Jep përparësi',cars:[['A','S','straight','van',0xd94f3d],['B','E','straight','sedan',0x2d8fe0],['C','W','straight','suv',0x2aa57a]],
+      y:{A:['B'],B:[],C:[]},
+      r:{'A>B':'A ka shenjën Jep përparësi dhe duhet t’i lërë rrugë B-së që është në rrugën me përparësi.'},
+      ok:{B:'B është në rrugën me përparësi.',C:'C nuk ka konflikt me A në këtë rend të paraqitur.',A:'A hyn pasi ka kontrolluar se rruga kryesore është e lirë.'}},
+    {t:'Dalje nga rruga dytësore në T',cars:[['A','S','left','sedan',0xd94f3d],['B','E','straight','bus',0x2d8fe0],['C','W','straight','truck',0x2aa57a]],
+      y:{A:['B','C'],B:[],C:[]},
+      r:{'A>B':'A del nga krahu dytësor dhe pret trafikun në rrugën kryesore.','A>C':'A duhet të presë edhe automjetin C në rrugën kryesore.'},
+      ok:{B:'B vazhdon në rrugën kryesore.',C:'C vazhdon në rrugën kryesore pa konflikt me B.',A:'A futet në rrugë pasi trafiku kryesor kaloi.'}},
+    {t:'Motori nga e djathta',cars:[['A','S','straight','suv',0xd94f3d],['B','E','straight','moto',0xf2b134],['C','W','straight','sedan',0x2d8fe0]],
+      y:{A:['B'],B:[],C:['A']},
+      r:{'A>B':'Motori B vjen nga e djathta e A. Lloji i automjetit nuk ia heq përparësinë.','C>A':'A vjen nga e djathta e C.'},
+      ok:{B:'Motori ka përparësi sipas pozicionit, jo sipas madhësisë së automjetit.',A:'A kalon pasi B ka kaluar.',C:'C kalon pasi A ka kaluar.'}},
+    {t:'Kamioni kthen majtas',cars:[['A','S','left','truck',0xd94f3d],['B','N','straight','sedan',0x2d8fe0],['C','E','straight','van',0x2aa57a]],
+      y:{A:['B','C'],B:[],C:['B']},
+      r:{'A>B':'Kamioni që kthen majtas duhet t’i japë përparësi trafikut përballë që vazhdon drejt.','A>C':'C vjen nga e djathta e A në këtë kryqëzim pa shenja.','C>B':'B vjen nga e djathta e C.'},
+      ok:{B:'B vazhdon drejt.',C:'C kalon pasi B ka kaluar.',A:'Kamioni kthen pasi rruga është e lirë.'}},
+    {t:'Tre automjete pa shenja',cars:[['A','S','straight','sedan',0xd94f3d],['B','E','straight','truck',0x2d8fe0],['C','W','straight','bus',0x2aa57a]],
+      y:{A:['B'],B:[],C:['A']},
+      r:{'A>B':'B vjen nga e djathta e A.','C>A':'A vjen nga e djathta e C.'},
+      ok:{B:'B kalon i pari sipas përparësisë nga e djathta.',A:'A kalon pasi B liroi kryqëzimin.',C:'C kalon i fundit.'}},
+    {t:'STOP përballë rrugës kryesore',stop:'E',prio:['S','W'],cars:[['A','E','straight','van',0xd94f3d],['B','S','straight','sedan',0x2d8fe0],['C','W','straight','suv',0x2aa57a]],
+      y:{A:['B','C'],B:[],C:[]},
+      r:{'A>B':'A ka STOP dhe duhet të presë automjetet në rrugën kryesore.','A>C':'A nuk mund të hyjë pa u siguruar që rruga kryesore është e lirë.'},
+      ok:{B:'B lëviz në rrugën kryesore.',C:'C lëviz në rrugën kryesore.',A:'A kalon pasi ka ndaluar dhe ka lëshuar trafikun.'}},
+    {t:'Përparësi përballë në kthim majtas',cars:[['A','N','left','suv',0xd94f3d],['B','S','straight','bus',0x2d8fe0],['C','E','straight','moto',0xf2b134]],
+      y:{A:['B'],B:[],C:['B']},
+      r:{'A>B':'A kthen majtas dhe pret automjetin B që vjen përballë drejt.','C>B':'B vjen nga e djathta e C në konfigurimin e paraqitur.'},
+      ok:{B:'B vazhdon drejt dhe ka përparësi ndaj kthimit majtas.',C:'C kalon pasi B ka kaluar.',A:'A përfundon kthimin majtas pasi është liruar rruga.'}},
+    {t:'Automjet emergjence në rrugë',cars:[['A','S','straight','sedan',0xd94f3d],['B','E','straight','van',0x2d8fe0],['C','W','straight','truck',0x2aa57a]],
+      y:{A:['B'],B:[],C:['A']},
+      r:{'A>B':'Në këtë skenar mësimor supozohet se B është automjet emergjence me sinjale aktive; drejtuesit e tjerë duhet t’ia lehtësojnë kalimin në mënyrë të sigurt.','C>A':'A vjen nga e djathta e C.'},
+      ok:{B:'Automjeti i emergjencës kalon i pari; të tjerët krijojnë hapësirë pa rrezikuar.',A:'A kalon pasi automjeti i emergjencës ka kaluar.',C:'C kalon pasi A ka kaluar.'}}
+  ];
   const frozenScenarios = Object.freeze(scenarios.map((scenario) => {
     scenario.cars.forEach((car) => Object.freeze(car));
     Object.freeze(scenario.cars);
@@ -29,9 +61,6 @@
     if (scenario.prio) Object.freeze(scenario.prio);
     return Object.freeze(scenario);
   }));
-
   root.AR_SCENARIOS = frozenScenarios;
-  if (typeof module !== "undefined" && module.exports) {
-    module.exports = frozenScenarios;
-  }
+  if (typeof module !== "undefined" && module.exports) module.exports = frozenScenarios;
 })(typeof globalThis !== "undefined" ? globalThis : this);

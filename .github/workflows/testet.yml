@@ -1,0 +1,21 @@
+name: Testet automatike
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  testet:
+    name: Testo rregullat e trafikut
+    runs-on: ubuntu-latest
+    steps:
+      - name: Merr kodin
+        uses: actions/checkout@v4
+      - name: Konfiguro Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Ekzekuto testet
+        run: node --test tests/traffic-rules.test.js

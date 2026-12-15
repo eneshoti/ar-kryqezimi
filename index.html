@@ -237,8 +237,8 @@ const ray=new THREE.Raycaster();
 function place(id,t){const c=cars[id],p=c.curve.getPoint(t),d=c.curve.getTangent(t);c.g.position.set(p.x,.004,p.z);c.g.rotation.y=Math.atan2(-d.z,d.x)}
 const drive=(id,a,b,dur)=>tween(dur,u=>place(id,a+(b-a)*u));
 
-function badge(txt,bg,fg){const tx=ctex(128,128,g=>{g.fillStyle='#fff';g.beginPath();g.arc(64,64,62,0,7);g.fill();g.fillStyle=bg;g.beginPath();g.arc(64,64,52,0,7);g.fill();g.fillStyle=fg;g.font='bold 64px system-ui,Arial';g.textAlign='center';g.textBaseline='middle';g.fillText(txt,64,70)});
- const s=new THREE.Sprite(new THREE.SpriteMaterial({map:tx,depthTest:false,transparent:true}));s.scale.set(.24,.24,1);s.renderOrder=10;s.raycast=()=>{};return s}
+function badge(txt,bg,fg){const tx=ctex(128,128,g=>{g.fillStyle='rgba(255,255,255,.96)';g.beginPath();g.arc(64,64,63,0,7);g.fill();g.fillStyle=bg;g.beginPath();g.arc(64,64,53,0,7);g.fill();g.fillStyle=fg;g.font='bold 58px system-ui,Arial';g.textAlign='center';g.textBaseline='middle';g.fillText(txt,64,68)});
+ const s=new THREE.Sprite(new THREE.SpriteMaterial({map:tx,depthTest:true,depthWrite:false,transparent:true,alphaTest:.08}));s.scale.set(.19,.19,1);s.renderOrder=4;s.raycast=()=>{};return s}
 const hex=c=>'#'+c.toString(16).padStart(6,'0');
 function setBadge(id,txt,bg,fg){const old=cars[id].lab,n=badge(txt,bg,fg);n.position.copy(old.position);cars[id].g.remove(old);cars[id].g.add(n);cars[id].lab=n}
 
@@ -246,7 +246,7 @@ function clearDyn(){while(dyn.children.length)dyn.remove(dyn.children[0]);cars={
 function load(i){si=i;summary=false;clearDyn();passed=[];mistakes=0;busy=false;tw.length=0;const s=SC[i];
  s.cars.forEach(c=>{const id=c[0],v=vehicle(c[3],c[4]),curve=geo(c);v.g.userData.id=id;dyn.add(v.g);
   const tube=new THREE.Mesh(new THREE.TubeGeometry(curve,24,.008,6),new THREE.MeshBasicMaterial({color:c[4],transparent:true,opacity:.35}));tube.position.y=.012;dyn.add(tube);
-  const lab=badge(id,hex(c[4]),'#10161d');lab.position.y=v.h+.16;v.g.add(lab);
+  const lab=badge(id,hex(c[4]),'#10161d');lab.position.set(0,v.h+(c[3]==='moto'?.42:.28),0);v.g.add(lab);
   cars[id]={g:v.g,curve,paint:v.paint,lab,type:c[3],color:c[4]};place(id,0);if(READY)upgrade(id)});
  addSigns();
  heading();
@@ -290,7 +290,7 @@ function cast(){const h=ray.intersectObjects(Object.values(cars).map(c=>c.g),tru
  const o=ray.ray.origin,d=ray.ray.direction;let best=null,bd=1e9;
  Object.keys(cars).forEach(id=>{const c=cars[id],bx=new THREE.Box3();c.g.children.forEach(ch=>{if(ch!==c.lab)bx.expandByObject(ch)});
   const sp=bx.getBoundingSphere(new THREE.Sphere()),v=sp.center.clone().sub(o),t=v.dot(d);if(t<=0)return;
-  const perp=v.sub(d.clone().multiplyScalar(t)).length(),tol=sp.radius*1.6+.09*t;
+  const perp=v.sub(d.clone().multiplyScalar(t)).length(),tol=Math.max(.2,sp.radius*2.25)+.13*t;
   if(perp<tol&&perp-sp.radius<bd){bd=perp-sp.radius;best=id}});
  if(best)pick(best)}
 

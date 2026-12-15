@@ -18,4 +18,4 @@ jobs:
         with:
           node-version: 22
       - name: Ekzekuto testet
-        run: node --test tests/traffic-rules.test.js
+        run: node --test tests/*.test.js

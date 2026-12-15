@@ -67,6 +67,7 @@ button:disabled{opacity:.4}
 <script src="lib/RGBELoader.js"></script>
 <script src="js/traffic-rules.js"></script>
 <script src="js/scenarios.js"></script>
+<script src="js/progress.js"></script>
 <script>
 (function(){
 const $=id=>document.getElementById(id);
@@ -231,7 +232,7 @@ function tween(d,fn){return new Promise(res=>tw.push({t:0,d,fn,res}))}
 function stepTw(dt){for(let i=tw.length-1;i>=0;i--){const a=tw[i];a.t+=dt;const u=Math.min(1,a.t/a.d);a.fn(u*u*(3-2*u));if(u>=1){tw.splice(i,1);a.res()}}}
 const wait=s=>tween(s,()=>{});
 
-let si=0,mode='play',stage='idle',cars={},arrows=[],passed=[],mistakes=0,busy=false,results=[],summary=false,hitSrc=null,inAR=false,anchor=null,wantAnchor=false;
+let si=0,mode='play',stage='idle',cars={},arrows=[],passed=[],mistakes=0,busy=false,results=window.ARProgress.lexo(SC.length),summary=false,hitSrc=null,inAR=false,anchor=null,wantAnchor=false;
 const ray=new THREE.Raycaster();
 function place(id,t){const c=cars[id],p=c.curve.getPoint(t),d=c.curve.getTangent(t);c.g.position.set(p.x,.004,p.z);c.g.rotation.y=Math.atan2(-d.z,d.x)}
 const drive=(id,a,b,dur)=>tween(dur,u=>place(id,a+(b-a)*u));
@@ -272,7 +273,7 @@ async function good(id){const s=SC[si];busy=true;clearArrows();msg('ok','Saktë 
 async function bad(id,blk){const s=SC[si];busy=true;mistakes++;clearArrows();
  await drive(id,0,.17,.5);glow(id,true);arrow(id,blk,0xef5b5b);msg('bad','Jo ende · '+id+' duhet të presë',s.r[id+'>'+blk]);
  await wait(1.1);await drive(id,.17,0,.45);glow(id,false);busy=false}
-function finish(){const s=SC[si],st=mistakes===0?3:mistakes<=2?2:1;results[si]=st;
+function finish(){const s=SC[si],st=mistakes===0?3:mistakes<=2?2:1;results[si]=st;window.ARProgress.ruaj(results,SC.length);
  $('dots').children[si].className='done';
  msg('ok','Skenari përfundoi · '+'★'.repeat(st)+'☆'.repeat(3-st),'Radha e saktë: '+rounds(s)+(mistakes===0?'. Pa asnjë gabim.':mistakes===1?'. Me 1 gabim.':'. Me '+mistakes+' gabime.'));
  $('btnNext').hidden=false;$('btnNext').textContent=si<SC.length-1?'Skenari tjetër':'Shiko rezultatin'}
@@ -297,7 +298,7 @@ $('segPlay').onclick=()=>{if(mode!=='play'){mode='play';load(si)}};$('segLearn')
 $('btnAdj').onclick=()=>{$('adj').hidden=!$('adj').hidden};$('btnAdjClose').onclick=()=>{$('adj').hidden=true};
 $('btnReset').onclick=()=>load(si);
 $('btnNext').onclick=()=>{
- if(summary){results=[];load(0);return}
+ if(summary){results=[];window.ARProgress.pastro();load(0);return}
  if(si<SC.length-1){load(si+1);return}
  summary=true;const n=results.reduce((a,b)=>a+(b||0),0);msg('ok','Rezultati · '+n+' nga '+SC.length*3+' yje','Mund t’i provosh përsëri skenarët ose të kalosh te Mëso për të parë arsyet.');
  $('btnNext').textContent='Fillo përsëri'};
@@ -306,7 +307,7 @@ $('btnMove').onclick=()=>{if(anchor){try{anchor.delete()}catch(e){}anchor=null}s
 function hud(on){$('start').hidden=on;$('top').hidden=!on;$('bar').hidden=!on}
 function bg(clear){const c=clear?'transparent':'#10161d';document.documentElement.style.background=c;document.body.style.background=c}
 
-$('btnPrev').onclick=()=>{inAR=false;world.scale.setScalar(1);world.visible=true;scene.background=skyTex||new THREE.Color(0xa9d0ea);stage='running';$('btnAdj').hidden=true;$('adj').hidden=true;hud(true);results=[];load(0)};
+$('btnPrev').onclick=()=>{inAR=false;world.scale.setScalar(1);world.visible=true;scene.background=skyTex||new THREE.Color(0xa9d0ea);stage='running';$('btnAdj').hidden=true;$('adj').hidden=true;hud(true);load(0)};
 
 async function startAR(){
  try{
@@ -314,7 +315,7 @@ async function startAR(){
   renderer.xr.setReferenceSpaceType('local');await renderer.xr.setSession(s);bg(true);
   const v=await s.requestReferenceSpace('viewer');hitSrc=await s.requestHitTestSource({space:v});
   s.addEventListener('end',()=>{hitSrc=null;anchor=null;wantAnchor=false;inAR=false;stage='idle';reticle.visible=false;bg(false);hud(false)});
-  inAR=true;scene.background=null;world.scale.setScalar(.09);world.visible=false;stage='placing';results=[];
+  inAR=true;scene.background=null;world.scale.setScalar(.09);world.visible=false;stage='placing';
   $('btnAdj').hidden=false;hud(true);clearDyn();$('kick').textContent='AR';$('title').textContent='Vendos kryqëzimin';$('dots').innerHTML='';$('legend').innerHTML='';
   $('hint').textContent='Po kërkoj tavolinën. Lëviz telefonin ngadalë mbi të.';$('fb').hidden=true;$('btnNext').hidden=true;
  }catch(e){bg(false);$('status').textContent='AR nuk u nis: '+e.message}}

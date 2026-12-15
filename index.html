@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="sq">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>AR · Kush kalon i pari?</title>
+<style>
+:root{--ink:#f5f7fa;--mut:#aab6c3;--acc:#ffb703;--ok:#3ddc97;--bad:#ff6b6b;--glass:rgba(14,19,26,.74);--line:rgba(255,255,255,.12)}
+html,body{margin:0;height:100%;overflow:hidden;background:#10161d;color:var(--ink);font-family:system-ui,-apple-system,"SF Pro Text","Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+#hud{position:fixed;inset:0;pointer-events:none;z-index:2}
+#hud>*{pointer-events:auto}
+.glass{background:var(--glass);-webkit-backdrop-filter:blur(16px) saturate(1.4);backdrop-filter:blur(16px) saturate(1.4);border:1px solid var(--line);border-radius:20px}
+#top{position:absolute;left:12px;right:12px;top:calc(10px + env(safe-area-inset-top,0px));padding:12px 14px}
+#kick{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);font-weight:600}
+#title{font-size:19px;font-weight:700;margin-top:2px;letter-spacing:-.01em}
+#dots{display:flex;gap:5px;margin:10px 0}
+#dots i{height:4px;flex:1;border-radius:2px;background:rgba(255,255,255,.16)}
+#dots i.on{background:var(--acc)}#dots i.done{background:var(--ok)}
+#legend{display:flex;gap:8px;flex-wrap:wrap}
+.chip{display:flex;align-items:center;gap:7px;font-size:12.5px;background:rgba(255,255,255,.08);border-radius:999px;padding:4px 10px 4px 4px}
+.chip b{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:11px;color:#10161d}
+#hint{font-size:13px;color:var(--mut);margin-top:9px}
+#fb{position:absolute;left:12px;right:12px;bottom:calc(86px + env(safe-area-inset-bottom,0px));display:flex;gap:12px;padding:14px;align-items:flex-start}
+#fbi{flex:0 0 32px;height:32px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:16px;color:#0c1117;background:var(--acc)}
+#fbh{font-size:16px;font-weight:700;letter-spacing:-.01em}
+#fbt{font-size:14px;line-height:1.45;color:#d3dbe4;margin-top:3px}
+#bar{position:absolute;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom,0px));display:flex;gap:8px;align-items:center}
+#seg{display:flex;padding:4px;border-radius:999px;background:var(--glass);border:1px solid var(--line);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+#seg button{background:transparent;color:var(--mut);padding:9px 16px;min-height:0}
+#seg button.on{background:rgba(255,255,255,.18);color:var(--ink)}
+button{font:inherit;font-weight:600;padding:12px 18px;border:0;border-radius:999px;background:var(--acc);color:#1b1500;min-height:44px}
+button.icon{padding:0 16px;background:var(--glass);color:var(--ink);border:1px solid var(--line);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+#btnNext{margin-left:auto}
+#adj{position:absolute;left:12px;right:12px;bottom:calc(86px + env(safe-area-inset-bottom,0px));padding:12px;display:flex;gap:8px;flex-wrap:wrap}
+#adj button{background:rgba(255,255,255,.14);color:var(--ink)}
+button:disabled{opacity:.4}
+#start{position:absolute;inset:0;background:radial-gradient(120% 80% at 50% 0%,#1f2f3f,#0c1117);display:flex;flex-direction:column;justify-content:center;gap:14px;padding:28px}
+#start h1{margin:0;font-size:34px;line-height:1.1;letter-spacing:-.02em}
+#start p{margin:0;color:var(--mut);line-height:1.5;max-width:46ch}
+#status{font-size:14px;color:var(--acc)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div id="hud">
+  <div id="top" class="glass" hidden><div id="kick"></div><div id="title"></div><div id="dots"></div><div id="legend"></div><div id="hint"></div></div>
+  <div id="fb" class="glass" hidden><div id="fbi"></div><div><div id="fbh"></div><div id="fbt"></div></div></div>
+  <div id="adj" class="glass" hidden><button id="btnMove">Zhvendos</button><button id="btnSmall">Më i vogël</button><button id="btnBig">Më i madh</button><button id="btnRot">Rrotullo</button><button id="btnAdjClose">Mbyll</button></div>
+  <div id="bar" hidden>
+    <div id="seg"><button id="segPlay" class="on">Provo</button><button id="segLearn">Mëso</button></div>
+    <button id="btnReset" class="icon" aria-label="Përsërit">↺</button>
+    <button id="btnAdj" class="icon" hidden>Rregullo</button>
+    <button id="btnNext" hidden>Skenari tjetër</button>
+  </div>
+  <div id="start">
+    <h1>Kush kalon i pari?</h1>
+    <p>Një kryqëzim i vogël mbi tavolinën tënde. Zgjidh makinën që ka përparësi: nëse gabon kthehet mbrapsht dhe të shpjegon pse.</p>
+    <button id="btnAR">Nis AR</button>
+    <button id="btnIOS" hidden>Hap AR në iPhone</button>
+    <button id="btnPrev" class="icon">Pamje 3D pa AR</button>
+    <div id="status">Po kontrolloj AR…</div>
+    <p style="font-size:12px">Modele nga Sketchfab, ndriçim HDRI nga Poly Haven, three.js (MIT). Shih CREDITS.md.</p>
+  </div>
+</div>
+<script src="lib/three.min.js"></script>
+<script src="lib/GLTFLoader.js"></script>
+<script src="lib/RGBELoader.js"></script>
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+const DIR={S:[0,-1],N:[0,1],E:[-1,0],W:[1,0]};
+const NAME={hatch:'Hatchback',sedan:'Sedan',suv:'Jeep Grand Cherokee',van:'Żuk',truck:'Kamion Tata',bus:'Autobus Isuzu',moto:'Motor'};
+const ALIAS={};
+// Çdo skenar është e dhënë: makinat [id, nga, lëvizja, tipi, ngjyra], kujt i jep përparësi secila (y), arsyet.
+const SC=[
+{t:'Përparësi nga e djathta',cars:[['A','S','straight','sedan',0xd94f3d],['B','E','straight','suv',0x2d8fe0],['C','W','straight','moto',0xf2b134]],
+ y:{A:['B'],B:[],C:['A']},
+ r:{'A>B':'B vjen nga e djathta e A. Në kryqëzim pa shenja, ai që vjen nga e djathta ka përparësi.','C>A':'A vjen nga e djathta e C, ndaj C duhet të presë.'},
+ ok:{B:'B kalon i pari: nga e djathta e tij nuk vjen askush.',A:'A kalon tani: B, që vinte nga e djathta, tashmë kaloi.',C:'C kalon i fundit: A, që vinte nga e djathta e tij, tashmë kaloi.'}},
+{t:'Shenja STOP',stop:'S',prio:['E','W'],cars:[['A','S','straight','truck',0xc0392b],['B','E','straight','van',0x2d8fe0],['C','W','straight','bus',0x2aa57a]],
+ y:{A:['B','C'],B:[],C:[]},
+ r:{'A>B':'A ka STOP: ndalon dhe i jep përparësi B, që është në rrugën kryesore.','A>C':'A ka STOP: ndalon dhe i jep përparësi C, që është në rrugën kryesore.'},
+ ok:{B:'B kalon: është në rrugën kryesore dhe nuk pret askënd.',C:'C kalon: rruga kryesore ka përparësi. B dhe C nuk e pengojnë njëri-tjetrin.',A:'A kalon i fundit: ndaloi te STOP dhe rruga kryesore u lirua.'}},
+{t:'Kthim majtas',cars:[['A','S','left','sedan',0xd94f3d],['B','N','straight','van',0x7a5cd6],['C','E','straight','moto',0xf2b134]],
+ y:{A:['B','C'],B:[],C:['B']},
+ r:{'A>B':'A kthen majtas: i jep përparësi makinës që vjen përballë (B).','A>C':'C vjen nga e djathta e A, ndaj ka përparësi.','C>B':'B vjen nga e djathta e C, ndaj C pret.'},
+ ok:{B:'B kalon i pari: drejt dhe pa askënd nga e djathta.',C:'C kalon: B, që vinte nga e djathta, tashmë kaloi.',A:'A kthen majtas i fundit: B dhe C kaluan.'}}
+];
+
+// ---------- Skena ----------
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);
+renderer.xr.enabled=true;renderer.outputEncoding=THREE.sRGBEncoding;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=parseFloat(new URLSearchParams(location.search).get('exp'))||.8;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+const cv=renderer.domElement;cv.style.cssText='position:fixed;inset:0;touch-action:none';
+document.body.insertBefore(cv,$('hud'));
+const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(50,innerWidth/innerHeight,0.01,50);
+const world=new THREE.Group(),dyn=new THREE.Group(),procWorld=new THREE.Group();world.add(dyn,procWorld);scene.add(world);
+scene.add(new THREE.HemisphereLight(0xffffff,0x5a6b7a,.3));
+const sun=new THREE.DirectionalLight(0xffffff,1.0);sun.position.set(2.2,4.5,1.8);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0004;
+world.add(sun,sun.target);
+let lastK=0;function fitSun(){const k=world.scale.x;if(k===lastK)return;lastK=k;const c=sun.shadow.camera;c.left=c.bottom=-3.4*k;c.right=c.top=3.4*k;c.near=.1*k;c.far=14*k;c.updateProjectionMatrix()}
+
+const std=(c,r=.9,m=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
+const Bx=(w,h,d)=>new THREE.BoxGeometry(w,h,d);
+function put(g,geo,m,x,y,z,cast){const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.receiveShadow=true;o.castShadow=!!cast;g.add(o);return o}
+function ctex(w,h,fn){const c=document.createElement('canvas');c.width=w;c.height=h;fn(c.getContext('2d'));const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;return t}
+function poly(g,cx,cy,r,n,rot){g.beginPath();for(let i=0;i<n;i++){const a=rot+i*2*Math.PI/n;g[i?'lineTo':'moveTo'](cx+r*Math.cos(a),cy+r*Math.sin(a))}g.closePath()}
+
+function noiseCanvas(sz,base,spread,dots){const c=document.createElement('canvas');c.width=c.height=sz;const g=c.getContext('2d');g.fillStyle=base;g.fillRect(0,0,sz,sz);
+ for(let i=0;i<dots;i++){const v=Math.random()*spread-spread/2;g.fillStyle='rgba('+(v>0?'255,255,255':'0,0,0')+','+(Math.abs(v)/255).toFixed(3)+')';g.fillRect(Math.random()*sz,Math.random()*sz,1+Math.random()*2,1+Math.random()*2)}return c}
+function mkTex(c,rep){const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;t.anisotropy=8;if(rep){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rep,rep)}return t}
+function roadTex(){const S=2048,u=S/5,c=noiseCanvas(S,'#2d3035',80,70000),g=c.getContext('2d'),px=v=>v*u;
+ g.translate(S/2,S/2);
+ for(let k=0;k<4;k++){g.save();g.rotate(k*Math.PI/2);
+  g.fillStyle='rgba(0,0,0,.10)';g.fillRect(px(.07),px(.5),px(.24),px(2));g.fillRect(px(-.31),px(.5),px(.24),px(2)); // gjurmë gomash
+  g.fillStyle='rgba(236,236,230,.92)';
+  for(let d=.95;d<2.45;d+=.22)g.fillRect(px(-.012),px(d),px(.024),px(.12));
+  g.fillRect(px(-.357),px(.74),px(.014),px(1.76));g.fillRect(px(.343),px(.74),px(.014),px(1.76));
+  for(let i=-3;i<=3;i++)g.fillRect(px(i*.1-.035),px(.46),px(.07),px(.18));
+  g.fillRect(px(.02),px(.69),px(.34),px(.04));g.restore()}
+ return mkTex(c)}
+function slabMat(grass){const c=noiseCanvas(512,grass?'#4d7a3a':'#b7b4ac',grass?90:50,grass?9000:5000),g=c.getContext('2d');
+ if(!grass){g.strokeStyle='rgba(0,0,0,.2)';g.lineWidth=2;for(let i=0;i<=512;i+=64){g.beginPath();g.moveTo(i,0);g.lineTo(i,512);g.stroke();g.beginPath();g.moveTo(0,i);g.lineTo(512,i);g.stroke()}}
+ return new THREE.MeshStandardMaterial({map:mkTex(c,grass?3:3),roughness:.96,metalness:0})}
+function buildWorld(){
+ const bump=new THREE.CanvasTexture(noiseCanvas(512,'#808080',120,12000));bump.wrapS=bump.wrapT=THREE.RepeatWrapping;bump.repeat.set(5,5);
+ const road=new THREE.Mesh(new THREE.PlaneGeometry(5,5),new THREE.MeshStandardMaterial({map:roadTex(),bumpMap:bump,bumpScale:.6,roughness:.94,metalness:0}));
+ road.rotation.x=-Math.PI/2;road.receiveShadow=true;procWorld.add(road);
+ [-1,1].forEach(sx=>[-1,1].forEach(sz=>{const m=new THREE.Mesh(new THREE.BoxGeometry(2.12,.05,2.12),slabMat(sx<0&&sz<0));
+  m.position.set(sx*1.44,.025,sz*1.44);m.receiveShadow=true;m.castShadow=true;procWorld.add(m)}))}
+buildWorld();
+
+function sign(kind,from){const h=DIR[from],r=[-h[1],h[0]],x=-h[0]*.75+r[0]*.62,z=-h[1]*.75+r[1]*.62;
+ if(kind==='stop'&&LIB.stopsign){const gp=new THREE.Group();gp.userData.sign=true;gp.position.set(x,0,z);prop(gp,'stopsign',0,0,{h:.34,rot:Math.atan2(-h[0],-h[1])});dyn.add(gp);return}
+ const tx=ctex(256,256,g=>{g.fillStyle='#fff';
+  if(kind==='stop'){poly(g,128,128,124,8,Math.PI/8);g.fill();g.fillStyle='#d3262b';poly(g,128,128,112,8,Math.PI/8);g.fill();g.fillStyle='#fff';g.font='bold 72px Arial';g.textAlign='center';g.textBaseline='middle';g.fillText('STOP',128,134)}
+  else{poly(g,128,128,124,4,0);g.fill();g.fillStyle='#f4c20d';poly(g,128,128,104,4,0);g.fill();g.fillStyle='#fff';poly(g,128,128,56,4,0);g.fill()}});
+ const grp=new THREE.Group();grp.userData.sign=true;grp.position.set(x,0,z);
+ put(grp,new THREE.CylinderGeometry(.01,.01,.36,6),std(0xb9bec4,.4,.6),0,.2,0,true);
+ const p=new THREE.Mesh(new THREE.PlaneGeometry(.26,.26),new THREE.MeshBasicMaterial({map:tx,transparent:true,side:THREE.DoubleSide}));
+ p.position.y=.42;p.rotation.y=Math.atan2(-h[0],-h[1]);grp.add(p);dyn.add(grp)}
+
+// ---------- Automjete (modele të krijuara me gjeometri) ----------
+const GLASS=new THREE.MeshStandardMaterial({color:0x1a2735,metalness:.85,roughness:.1});
+const TIRE=std(0x14171b,.95),HUB=std(0xd4d9de,.3,.9),LF=new THREE.MeshBasicMaterial({color:0xfff2c0}),LR=new THREE.MeshBasicMaterial({color:0xff3b30});
+function ext(pts,w,m){const sh=new THREE.Shape();pts.forEach((p,i)=>i?sh.lineTo(p[0],p[1]):sh.moveTo(p[0],p[1]));
+ const g=new THREE.ExtrudeGeometry(sh,{depth:w,bevelEnabled:true,bevelThickness:.007,bevelSize:.007,bevelSegments:2});g.translate(0,0,-w/2);
+ const o=new THREE.Mesh(g,m);o.castShadow=true;return o}
+function wheel(x,z,r,wd){const g=new THREE.Group(),t=new THREE.Mesh(new THREE.CylinderGeometry(r,r,wd||.035,18),TIRE),h=new THREE.Mesh(new THREE.CylinderGeometry(r*.55,r*.55,(wd||.035)+.004,12),HUB);
+ t.rotation.x=h.rotation.x=Math.PI/2;t.castShadow=true;g.add(t,h);g.position.set(x,r,z);return g}
+const SPEC={
+ hatch:{w:.19,r:.035,ax:[.12,-.12],L:.38,h:.17,body:[[-.19,.03],[.19,.03],[.19,.08],[.15,.095],[.07,.1],[.01,.165],[-.17,.165],[-.19,.09]],glass:[[[.06,.103],[.012,.158],[-.165,.158],[-.185,.103]]]},
+ sedan:{w:.19,r:.035,ax:[.14,-.14],L:.46,h:.17,body:[[-.23,.03],[.23,.03],[.23,.085],[.19,.1],[.1,.105],[.04,.17],[-.08,.17],[-.15,.105],[-.23,.1]],glass:[[[.09,.108],[.043,.163],[-.075,.163],[-.14,.108]]]},
+ suv:{w:.21,r:.042,ax:[.15,-.15],L:.46,h:.21,body:[[-.23,.035],[.23,.035],[.23,.1],[.2,.115],[.12,.12],[.07,.19],[-.2,.19],[-.23,.17]],glass:[[[.1,.123],[.062,.183],[-.195,.183],[-.218,.123]]]},
+ van:{w:.21,r:.04,ax:[.17,-.17],L:.5,h:.23,body:[[-.25,.035],[.25,.035],[.25,.11],[.2,.125],[.13,.2],[-.25,.2]],glass:[[[.17,.13],[.125,.192],[.06,.192],[.06,.13]],[[.03,.13],[.03,.192],[-.2,.192],[-.2,.13]]]},
+ truck:{w:.2,r:.045,ax:[.27,-.08,-.25],L:.75,h:.3,custom(g,p){g.add(ext([[.13,.045],[.375,.045],[.375,.12],[.345,.14],[.3,.2],[.13,.2]],.2,p));
+   g.add(ext([[.335,.145],[.3,.195],[.26,.195],[.26,.145]],.204,GLASS),ext([[.25,.15],[.25,.195],[.16,.195],[.16,.15]],.204,GLASS));
+   const bx=new THREE.Mesh(Bx(.52,.21,.215),std(0xf2f4f6,.6));bx.position.set(-.115,.17,0);bx.castShadow=true;g.add(bx);
+   const ch=new THREE.Mesh(Bx(.72,.04,.14),std(0x22262b));ch.position.set(0,.06,0);g.add(ch)}},
+ bus:{w:.2,r:.045,ax:[.29,-.27],L:.9,h:.25,custom(g,p){const b=new THREE.Mesh(Bx(.9,.17,.2),p);b.position.y=.125;b.castShadow=true;g.add(b);
+   const gl=new THREE.Mesh(Bx(.86,.06,.204),GLASS);gl.position.set(-.01,.15,0);g.add(gl);
+   const fr=new THREE.Mesh(Bx(.01,.08,.17),GLASS);fr.position.set(.451,.145,0);g.add(fr);
+   const rf=new THREE.Mesh(Bx(.9,.012,.2),std(0xf2f4f6));rf.position.y=.216;g.add(rf)}},
+ moto:{w:.09,r:.042,ax:[],L:.32,h:.3,custom(g,p){g.add(wheel(.12,0,.045,.025),wheel(-.12,0,.045,.025));
+   const fr=new THREE.Mesh(Bx(.2,.025,.03),std(0x22262b));fr.position.set(0,.085,0);g.add(fr);
+   const tk=new THREE.Mesh(new THREE.SphereGeometry(.04,12,8),p);tk.scale.set(1.4,.8,.9);tk.position.set(.04,.12,0);tk.castShadow=true;g.add(tk);
+   const st=new THREE.Mesh(Bx(.11,.02,.05),std(0x15181c));st.position.set(-.06,.105,0);g.add(st);
+   const fk=new THREE.Mesh(Bx(.012,.1,.012),std(0xb9bec4,.3,.8));fk.position.set(.115,.09,0);fk.rotation.z=-.3;g.add(fk);
+   const hb=new THREE.Mesh(Bx(.012,.012,.1),std(0x22262b));hb.position.set(.095,.145,0);g.add(hb);
+   const hl=new THREE.Mesh(new THREE.SphereGeometry(.014,8,6),LF);hl.position.set(.13,.125,0);g.add(hl);
+   const to=new THREE.Mesh(Bx(.055,.085,.07),std(0x2b3a4a));to.position.set(-.03,.17,0);to.rotation.z=-.25;to.castShadow=true;g.add(to);
+   const hd=new THREE.Mesh(new THREE.SphereGeometry(.032,12,10),p);hd.position.set(.005,.245,0);hd.castShadow=true;g.add(hd)}}
+};
+function vehicle(type0,color){const type=ALIAS[type0]||type0,s=SPEC[type],g=new THREE.Group(),paint=new THREE.MeshPhysicalMaterial({color,metalness:.3,roughness:.35,clearcoat:.8,clearcoatRoughness:.15});
+ if(s.custom)s.custom(g,paint);else{g.add(ext(s.body,s.w,paint));s.glass.forEach(p=>g.add(ext(p,s.w+.005,GLASS)))}
+ s.ax.forEach(x=>[1,-1].forEach(z=>g.add(wheel(x,z*(s.w/2-.003),s.r))));
+ if(type!=='moto'){const y=type==='truck'||type==='bus'?.09:.07;[1,-1].forEach(z=>{
+  const f=new THREE.Mesh(Bx(.012,.022,.045),LF);f.position.set(s.L/2+.006,y,z*s.w*.3);g.add(f);
+  const r=new THREE.Mesh(Bx(.012,.022,.045),LR);r.position.set(-s.L/2-.006,y,z*s.w*.3);g.add(r)})}
+ return{g,paint,h:s.h}}
+
+// ---------- Rruga e secilës makinë ----------
+const LN=.19;
+function geo(c){const h=DIR[c[1]],mv=c[2],r=[-h[1],h[0]],p0=[-h[0]*1.1+r[0]*LN,-h[1]*1.1+r[1]*LN];
+ const h2=mv==='straight'?h:mv==='right'?r:[-r[0],-r[1]],r2=[-h2[1],h2[0]],d=(a,b)=>a[0]*b[0]+a[1]*b[1];let p1,p2;
+ if(mv==='straight'){p2=[p0[0]+h[0]*2.2,p0[1]+h[1]*2.2];p1=[(p0[0]+p2[0])/2,(p0[1]+p2[1])/2]}
+ else{p2=[r2[0]*LN+h2[0]*1.1,r2[1]*LN+h2[1]*1.1];const a=d([r2[0]*LN,r2[1]*LN],h),b=d([r[0]*LN,r[1]*LN],h2);p1=[h[0]*a+h2[0]*b,h[1]*a+h2[1]*b]}
+ return new THREE.QuadraticBezierCurve3(new THREE.Vector3(p0[0],0,p0[1]),new THREE.Vector3(p1[0],0,p1[1]),new THREE.Vector3(p2[0],0,p2[1]))}
+
+// ---------- Modele reale (GLB nga Sketchfab, rrugët nga Kenney) ----------
+const LIB={};let READY=false,cityGroup=null,skyTex=null,loaded=0,total=0;
+const FILES={};
+['kiri','jeep','tata','isuzu','moto','zuk','apartment','panelki','shop','house','icecream','stopsign','trafficlight','bench','trashcan','trashbin','tree','streetlight'].forEach(n=>FILES[n]='models/'+n+'.glb');
+// len = gjatësia e synuar në njësi skene. Para = fundi i gjatë i modelit; flip:true e kthen nëse del mbrapsht.
+const MODEL={sedan:{f:'kiri',len:.47},suv:{f:'jeep',len:.5},truck:{f:'tata',len:.82},bus:{f:'isuzu',len:.95},moto:{f:'moto',len:.22},van:{f:'zuk',len:.44}};
+const V3=()=>new THREE.Vector3();
+function inst(n){const o=LIB[n].clone(true);o.traverse(m=>{if(m.isMesh){m.castShadow=m.receiveShadow=true;m.material=Array.isArray(m.material)?m.material.map(x=>x.clone()):m.material.clone();
+  [].concat(m.material).forEach(x=>{if(x.transmission>0){x.transmission=0;x.transparent=true;x.opacity=.4}if('envMapIntensity' in x)x.envMapIntensity=.5})}});return o}
+function seat(root,rotY){const wrap=new THREE.Group();wrap.add(root);root.rotation.y=rotY;
+ const b=new THREE.Box3().setFromObject(wrap),sz=b.getSize(V3()),ct=b.getCenter(V3());root.position.set(-ct.x,-b.min.y,-ct.z);return{wrap,sz}}
+function upgrade(id){const c=cars[id],M=MODEL[c.type];if(!M||!LIB[M.f]||c.up)return;
+ const root=inst(M.f),b0=new THREE.Box3().setFromObject(root).getSize(V3());
+ const S=seat(root,(b0.z>b0.x?Math.PI/2:0)+(M.flip?Math.PI:0)),k=M.len/S.sz.x;S.wrap.scale.setScalar(k);
+ const mats=[];root.traverse(m=>{if(m.isMesh)[].concat(m.material).forEach(x=>mats.push(x))});
+ c.g.children.slice().forEach(x=>{if(x!==c.lab)c.g.remove(x)});c.g.add(S.wrap);c.paint=mats;c.up=true;c.lab.position.y=S.sz.y*k+.14}
+function prop(g,n,x,z,o){if(!LIB[n])return;const S=seat(inst(n),o.rot||0),k=o.h?o.h/S.sz.y:o.foot/Math.max(S.sz.x,S.sz.z);
+ S.wrap.scale.setScalar(k);S.wrap.position.set(x,o.y===undefined?.05:o.y,z);g.add(S.wrap)}
+function buildCity(){const g=new THREE.Group();
+ const fc=(sx,sz)=>Math.atan2(-sx,-sz);
+ prop(g,'apartment',1.5,1.5,{foot:1.45,rot:fc(1,1)});
+ prop(g,'panelki',-1.5,1.5,{foot:1.7,rot:fc(-1,1)});
+ prop(g,'shop',1.15,-1.15,{foot:1.0,rot:fc(1,-1)});
+ prop(g,'icecream',2.0,-2.0,{foot:.9,rot:fc(1,-1)});
+ prop(g,'house',-1.3,-1.3,{foot:1.0,rot:fc(-1,-1)});
+ [[.62,-.62],[-.62,.62]].forEach(p=>prop(g,'streetlight',p[0],p[1],{h:.62}));
+ [[.62,.62],[-.62,-.62]].forEach(p=>prop(g,'trafficlight',p[0],p[1],{h:.6,rot:fc(p[0]>0?1:-1,p[1]>0?1:-1)}));
+ [[2.2,.66],[-2.2,-.66],[.66,-2.2],[-.66,2.2],[-2.2,2.3]].forEach(p=>prop(g,'tree',p[0],p[1],{h:.5}));
+ prop(g,'bench',-1.6,-.62,{foot:.3});prop(g,'trashcan',-.62,-1.7,{h:.12});prop(g,'trashbin',.62,1.0,{h:.12});
+ return g}
+function addSigns(){const s=SC[si];if(s.stop)sign('stop',s.stop);(s.prio||[]).forEach(f=>sign('prio',f))}
+function applyModels(){if(LIB.apartment){if(cityGroup)world.remove(cityGroup);cityGroup=buildCity();world.add(cityGroup)}
+ if(Object.keys(cars).length){dyn.children.filter(o=>o.userData.sign).forEach(o=>dyn.remove(o));addSigns()}
+ Object.keys(cars).forEach(upgrade)}
+function loadSky(){if(typeof THREE.RGBELoader!=='function')return;
+ new THREE.RGBELoader().setDataType(THREE.UnsignedByteType).load('models/sky.hdr',t=>{t.mapping=THREE.EquirectangularReflectionMapping;skyTex=t;
+  const pm=new THREE.PMREMGenerator(renderer);pm.compileEquirectangularShader();scene.environment=pm.fromEquirectangular(t).texture;
+  if(stage==='running'&&!renderer.xr.isPresenting)scene.background=skyTex})}
+function loadAssets(){if(typeof THREE.GLTFLoader!=='function')return;
+ const L=new THREE.GLTFLoader(),names=Object.keys(FILES);total=names.length;
+ const fin=()=>{loaded++;if(!$('start').hidden)$('status').textContent='Po ngarkoj modelet '+loaded+'/'+total+'…';if(loaded===total){READY=true;applyModels();check()}};
+ names.forEach(n=>L.load(FILES[n],g=>{LIB[n]=g.scene;fin()},undefined,fin));loadSky()}
+
+// ---------- Animacione ----------
+const tw=[];
+function tween(d,fn){return new Promise(res=>tw.push({t:0,d,fn,res}))}
+function stepTw(dt){for(let i=tw.length-1;i>=0;i--){const a=tw[i];a.t+=dt;const u=Math.min(1,a.t/a.d);a.fn(u*u*(3-2*u));if(u>=1){tw.splice(i,1);a.res()}}}
+const wait=s=>tween(s,()=>{});
+
+let si=0,mode='play',stage='idle',cars={},arrows=[],passed=[],mistakes=0,busy=false,results=[],summary=false,hitSrc=null,inAR=false,anchor=null,wantAnchor=false;
+const ray=new THREE.Raycaster();
+function place(id,t){const c=cars[id],p=c.curve.getPoint(t),d=c.curve.getTangent(t);c.g.position.set(p.x,.004,p.z);c.g.rotation.y=Math.atan2(-d.z,d.x)}
+const drive=(id,a,b,dur)=>tween(dur,u=>place(id,a+(b-a)*u));
+
+function badge(txt,bg,fg){const tx=ctex(128,128,g=>{g.fillStyle='#fff';g.beginPath();g.arc(64,64,62,0,7);g.fill();g.fillStyle=bg;g.beginPath();g.arc(64,64,52,0,7);g.fill();g.fillStyle=fg;g.font='bold 64px system-ui,Arial';g.textAlign='center';g.textBaseline='middle';g.fillText(txt,64,70)});
+ const s=new THREE.Sprite(new THREE.SpriteMaterial({map:tx,depthTest:false,transparent:true}));s.scale.set(.24,.24,1);s.renderOrder=10;s.raycast=()=>{};return s}
+const hex=c=>'#'+c.toString(16).padStart(6,'0');
+function setBadge(id,txt,bg,fg){const old=cars[id].lab,n=badge(txt,bg,fg);n.position.copy(old.position);cars[id].g.remove(old);cars[id].g.add(n);cars[id].lab=n}
+
+function clearDyn(){while(dyn.children.length)dyn.remove(dyn.children[0]);cars={};arrows=[]}
+function load(i){si=i;summary=false;clearDyn();passed=[];mistakes=0;busy=false;tw.length=0;const s=SC[i];
+ s.cars.forEach(c=>{const id=c[0],v=vehicle(c[3],c[4]),curve=geo(c);v.g.userData.id=id;dyn.add(v.g);
+  const tube=new THREE.Mesh(new THREE.TubeGeometry(curve,24,.008,6),new THREE.MeshBasicMaterial({color:c[4],transparent:true,opacity:.35}));tube.position.y=.012;dyn.add(tube);
+  const lab=badge(id,hex(c[4]),'#10161d');lab.position.y=v.h+.16;v.g.add(lab);
+  cars[id]={g:v.g,curve,paint:v.paint,lab,type:c[3],color:c[4]};place(id,0);if(READY)upgrade(id)});
+ addSigns();
+ heading();
+ $('legend').innerHTML=s.cars.map(c=>'<span class="chip"><b style="background:'+hex(c[4])+'">'+c[0]+'</b>'+NAME[c[3]]+'</span>').join('');
+ $('dots').innerHTML=SC.map((x,k)=>'<i class="'+(results[k]!==undefined?'done':k===i?'on':'')+'"></i>').join('');
+ $('fb').hidden=true;$('btnNext').hidden=true;$('segPlay').className=mode==='play'?'on':'';$('segLearn').className=mode==='explain'?'on':'';hint()}
+function heading(){$('kick').textContent='Skenari '+(si+1)+' nga '+SC.length;$('title').textContent=SC[si].t}
+
+function hint(){$('hint').textContent=mode==='play'?'Prek makinën që mendon se kalon tani.':'Prek një makinë për të parë kujt i jep përparësi.'}
+function msg(kind,head,txt){$('fb').hidden=false;const i=$('fbi');i.style.background=kind==='ok'?'var(--ok)':kind==='bad'?'var(--bad)':'var(--acc)';i.textContent=kind==='ok'?'✓':kind==='bad'?'✕':'i';$('fbh').textContent=head;$('fbt').textContent=txt}
+function clearArrows(){arrows.forEach(a=>dyn.remove(a));arrows=[]}
+function arrow(a,b,col){const p=cars[a].g.position.clone(),q=cars[b].g.position.clone();p.y=q.y=.42;const d=q.clone().sub(p),l=d.length();if(l<.5)return;d.normalize();
+ const ar=new THREE.ArrowHelper(d,p.clone().addScaledVector(d,.25),l-.5,col||0xffb703,.14,.1);dyn.add(ar);arrows.push(ar)}
+function glow(id,on){const p=cars[id].paint;(Array.isArray(p)?p:[p]).forEach(m=>m.emissive&&m.emissive.setHex(on?0x8a1010:0))}
+function rounds(s){const ids=s.cars.map(c=>c[0]),out=[],seen=[];
+ while(seen.length<ids.length){const n=ids.filter(i=>!seen.includes(i)&&s.y[i].every(o=>seen.includes(o)));if(!n.length)break;out.push(n);seen.push(...n)}
+ return out.map(r=>r.join(' dhe ')).join(', pastaj ')}
+
+async function good(id){const s=SC[si];busy=true;clearArrows();msg('ok','Saktë · '+id+' kalon tani',s.ok[id]);
+ await drive(id,0,1,2.3);passed.push(id);setBadge(id,String(passed.length),'#35c27b','#fff');
+ if(passed.length===s.cars.length){await wait(.5);finish()}busy=false}
+async function bad(id,blk){const s=SC[si];busy=true;mistakes++;clearArrows();
+ await drive(id,0,.17,.5);glow(id,true);arrow(id,blk,0xef5b5b);msg('bad','Jo ende · '+id+' duhet të presë',s.r[id+'>'+blk]);
+ await wait(1.1);await drive(id,.17,0,.45);glow(id,false);busy=false}
+function finish(){const s=SC[si],st=mistakes===0?3:mistakes<=2?2:1;results[si]=st;
+ $('dots').children[si].className='done';
+ msg('ok','Skenari përfundoi · '+'★'.repeat(st)+'☆'.repeat(3-st),'Radha e saktë: '+rounds(s)+(mistakes===0?'. Pa asnjë gabim.':mistakes===1?'. Me 1 gabim.':'. Me '+mistakes+' gabime.'));
+ $('btnNext').hidden=false;$('btnNext').textContent=si<SC.length-1?'Skenari tjetër':'Shiko rezultatin'}
+
+function explain(id){const s=SC[si];Object.values(cars).forEach(c=>c.g.scale.setScalar(1));cars[id].g.scale.setScalar(1.18);clearArrows();
+ s.y[id].forEach(o=>arrow(id,o));
+ msg('info',id+' · '+NAME[cars[id].type],s.y[id].length?s.y[id].map(o=>s.r[id+'>'+o]).join(' '):s.ok[id])}
+function pick(id){if(mode==='explain'){explain(id);return}
+ if(busy||passed.includes(id))return;const s=SC[si],blk=s.y[id].filter(o=>!passed.includes(o));
+ if(blk.length)bad(id,blk[0]);else good(id)}
+function cast(){const h=ray.intersectObjects(Object.values(cars).map(c=>c.g),true);
+ if(h.length){let o=h[0].object;while(o&&!(o.userData&&o.userData.id))o=o.parent;if(o){pick(o.userData.id);return}}
+ // prekje e butë: zgjidh makinën më afër rrezes brenda një tolerance të gjerë
+ const o=ray.ray.origin,d=ray.ray.direction;let best=null,bd=1e9;
+ Object.keys(cars).forEach(id=>{const c=cars[id],bx=new THREE.Box3();c.g.children.forEach(ch=>{if(ch!==c.lab)bx.expandByObject(ch)});
+  const sp=bx.getBoundingSphere(new THREE.Sphere()),v=sp.center.clone().sub(o),t=v.dot(d);if(t<=0)return;
+  const perp=v.sub(d.clone().multiplyScalar(t)).length(),tol=sp.radius*1.6+.09*t;
+  if(perp<tol&&perp-sp.radius<bd){bd=perp-sp.radius;best=id}});
+ if(best)pick(best)}
+
+$('segPlay').onclick=()=>{if(mode!=='play'){mode='play';load(si)}};$('segLearn').onclick=()=>{if(mode!=='explain'){mode='explain';load(si)}};
+$('btnAdj').onclick=()=>{$('adj').hidden=!$('adj').hidden};$('btnAdjClose').onclick=()=>{$('adj').hidden=true};
+$('btnReset').onclick=()=>load(si);
+$('btnNext').onclick=()=>{
+ if(summary){results=[];load(0);return}
+ if(si<SC.length-1){load(si+1);return}
+ summary=true;const n=results.reduce((a,b)=>a+(b||0),0);msg('ok','Rezultati · '+n+' nga '+SC.length*3+' yje','Mund t’i provosh përsëri skenarët ose të kalosh te Mëso për të parë arsyet.');
+ $('btnNext').textContent='Fillo përsëri'};
+$('btnMove').onclick=()=>{if(anchor){try{anchor.delete()}catch(e){}anchor=null}stage='placing';world.visible=false;$('adj').hidden=true;$('hint').textContent='Drejtoje telefonin te tavolina dhe prek ekranin për ta vendosur kryqëzimin.'};
+['bar','fb','top','adj'].forEach(i=>$(i).addEventListener('beforexrselect',e=>e.preventDefault()));
+function hud(on){$('start').hidden=on;$('top').hidden=!on;$('bar').hidden=!on}
+function bg(clear){const c=clear?'transparent':'#10161d';document.documentElement.style.background=c;document.body.style.background=c}
+
+$('btnPrev').onclick=()=>{inAR=false;world.scale.setScalar(1);world.visible=true;scene.background=skyTex||new THREE.Color(0xa9d0ea);stage='running';$('btnAdj').hidden=true;$('adj').hidden=true;hud(true);results=[];load(0)};
+
+async function startAR(){
+ try{
+  const s=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['hit-test'],optionalFeatures:['dom-overlay','anchors'],domOverlay:{root:$('hud')}});
+  renderer.xr.setReferenceSpaceType('local');await renderer.xr.setSession(s);bg(true);
+  const v=await s.requestReferenceSpace('viewer');hitSrc=await s.requestHitTestSource({space:v});
+  s.addEventListener('end',()=>{hitSrc=null;anchor=null;wantAnchor=false;inAR=false;stage='idle';reticle.visible=false;bg(false);hud(false)});
+  inAR=true;scene.background=null;world.scale.setScalar(.09);world.visible=false;stage='placing';results=[];
+  $('btnAdj').hidden=false;hud(true);clearDyn();$('kick').textContent='AR';$('title').textContent='Vendos kryqëzimin';$('dots').innerHTML='';$('legend').innerHTML='';
+  $('hint').textContent='Po kërkoj tavolinën. Lëviz telefonin ngadalë mbi të.';$('fb').hidden=true;$('btnNext').hidden=true;
+ }catch(e){bg(false);$('status').textContent='AR nuk u nis: '+e.message}}
+$('btnAR').onclick=startAR;
+
+const rm=(g,o)=>new THREE.Mesh(g.rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:o,depthTest:false}));
+const reticle=new THREE.Group(),rRing=rm(new THREE.RingGeometry(.075,.088,48),.95),rOut=rm(new THREE.RingGeometry(.115,.121,48),.4),rDot=rm(new THREE.CircleGeometry(.01,16),1);
+reticle.add(rRing,rOut,rDot);[rRing,rOut,rDot].forEach(m=>m.renderOrder=20);
+reticle.matrixAutoUpdate=false;reticle.visible=false;scene.add(reticle);
+function popIn(){const k=world.scale.x;tween(.6,u=>world.scale.setScalar(k*(.55+.45*(1-Math.pow(1-u,3)))))}
+const ctrl=renderer.xr.getController(0);scene.add(ctrl);
+ctrl.addEventListener('select',()=>{
+ if(stage==='placing'){if(!reticle.visible)return;
+  world.position.setFromMatrixPosition(reticle.matrix);
+  const cp=new THREE.Vector3().setFromMatrixPosition(renderer.xr.getCamera(camera).matrixWorld);world.rotation.y=Math.atan2(cp.x-world.position.x,cp.z-world.position.z);
+  world.visible=true;stage='running';reticle.visible=false;wantAnchor=true;
+  if(!Object.keys(cars).length)load(0);else{heading();hint()}msg('info','Kryqëzimi u vendos','Qëndron i fiksuar në tokë. Për ta lëvizur ose ndryshuar madhësinë përdor Rregullo.');popIn();return}
+ if(stage==='running'){const m=new THREE.Matrix4().extractRotation(ctrl.matrixWorld);
+  ray.ray.origin.setFromMatrixPosition(ctrl.matrixWorld);ray.ray.direction.set(0,0,-1).applyMatrix4(m);cast()}});
+
+// Vendosja është e fiksuar: lëvizja, madhësia dhe rrotullimi vetëm nga paneli Rregullo
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+$('btnBig').onclick=()=>world.scale.setScalar(clamp(world.scale.x*1.25,.03,1.2));
+$('btnSmall').onclick=()=>world.scale.setScalar(clamp(world.scale.x*.8,.03,1.2));
+$('btnRot').onclick=()=>{world.rotation.y+=Math.PI/6};
+
+// Pamja 3D pa AR: tërhiq për rrotullim, prek për të zgjedhur
+let th=.6,ph=.75,dr=null,lastV=null;
+cv.addEventListener('pointerdown',e=>{dr={x:e.clientX,y:e.clientY,m:0}});
+cv.addEventListener('pointermove',e=>{if(!dr||renderer.xr.isPresenting)return;const dx=e.clientX-dr.x,dy=e.clientY-dr.y;dr.m+=Math.abs(dx)+Math.abs(dy);dr.x=e.clientX;dr.y=e.clientY;th-=dx*.01;ph=Math.min(1.4,Math.max(.2,ph+dy*.01))});
+cv.addEventListener('pointerup',e=>{if(dr&&dr.m<8&&!renderer.xr.isPresenting&&stage==='running'){
+ ray.setFromCamera(new THREE.Vector2(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1),camera);cast()}dr=null});
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+
+let last=performance.now();
+renderer.setAnimationLoop((t,frame)=>{const now=performance.now(),dt=Math.min(.05,(now-last)/1000);last=now;stepTw(dt);fitSun();
+ if(frame&&renderer.xr.isPresenting){const ref=renderer.xr.getReferenceSpace();
+  if(wantAnchor){wantAnchor=false;if(frame.createAnchor&&typeof XRRigidTransform!=='undefined'){const P=world.position;frame.createAnchor(new XRRigidTransform({x:P.x,y:P.y,z:P.z},{x:0,y:0,z:0,w:1}),ref).then(a=>{anchor=a}).catch(()=>{})}}
+  if(anchor){const pose=frame.getPose(anchor.anchorSpace,ref);if(pose){const q=pose.transform.position;world.position.set(q.x,q.y,q.z)}}}
+ rOut.scale.setScalar(1+.08*Math.sin(now/280));
+ if(frame&&hitSrc&&stage==='placing'){const hr=frame.getHitTestResults(hitSrc);
+  if(hr.length){const p=hr[0].getPose(renderer.xr.getReferenceSpace());reticle.visible=true;reticle.matrix.fromArray(p.transform.matrix)}else reticle.visible=false}
+ if(stage==='placing'&&hitSrc){const v=reticle.visible;if(v!==lastV){lastV=v;$('hint').textContent=v?'Prek ekranin për ta vendosur kryqëzimin këtu.':'Po kërkoj tavolinën. Lëviz telefonin ngadalë mbi të.'}}
+ if(!renderer.xr.isPresenting){const R=7.2;camera.position.set(R*Math.sin(th)*Math.cos(ph),R*Math.sin(ph)+.2,R*Math.cos(th)*Math.cos(ph));camera.lookAt(0,.1,0)}
+ renderer.render(scene,camera)});
+
+const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+// Safari në iPhone nuk ka WebXR. Needle Go (App Clip me ARKit) e hap këtë faqe me njohje sipërfaqeje.
+$('btnIOS').onclick=()=>{location.href='https://appclip.needle.tools/ar?url='+location.origin+location.pathname+location.search};
+async function check(){let ok=false;try{ok=!!navigator.xr&&await navigator.xr.isSessionSupported('immersive-ar')}catch(e){}
+ $('btnAR').disabled=!ok;
+ if(ok){$('btnIOS').hidden=true;$('status').textContent='AR gati. Drejtoje telefonin te tavolina për ta gjetur sipërfaqen.';return}
+ if(isIOS){$('btnIOS').hidden=false;$('status').textContent=location.protocol==='https:'
+  ?'iPhone: shtyp "Hap AR në iPhone". Hapet Needle Go (App Clip me ARKit) dhe njeh tavolinën.'
+  :'Faqja duhet të jetë në https që të hapet AR në iPhone.';return}
+ $('status').textContent='AR nuk mbështetet këtu (duhet Android me Chrome dhe https). Përdor pamjen 3D.'}
+check();setTimeout(check,1500);loadAssets();
+if(window.__TEST)window.__TEST={ray,cast,LIB,applyModels,ready:()=>{READY=true},cars:()=>cars,SC,load,pick,cast,step:stepTw,st:()=>({passed:passed.slice(),mistakes,busy,results:results.slice(),nCars:Object.keys(cars).length}),mode:m=>{mode=m}};
+})();
+</script>
+</body>
+</html>

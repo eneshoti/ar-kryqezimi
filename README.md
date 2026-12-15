@@ -12,10 +12,10 @@ Projekt semestral, lënda Virtual Reality and Augmented Reality, AAB. Autor: Ene
 
 ## Struktura
 - `index.html`: nisja e aplikacionit, skena 3D, ndërfaqja dhe rrjedha e përvojës AR.
-- `js/scenarios.js`: të dhënat e tre skenarëve të kryqëzimit.
+- `js/scenarios.js`: të dhënat e 12 skenarëve të kryqëzimit.
 - `js/traffic-rules.js`: logjika e pavarur për rendin e kalimit dhe validimin e varësive.
 - `js/progress.js`: ruajtja lokale e yjeve të fituar në pajisje (`localStorage`).
-- `tests/traffic-rules.test.js`: testet automatike të rregullave dhe skenarëve realë.
+- `tests/traffic-rules.test.js`: testet automatike të rregullave dhe skenarëve të trafikut.
 - `lib/`: three.js r137, GLTFLoader, RGBELoader.
 - `models/`: modelet 3D (automjete, ndërtesa dhe objekte nga Sketchfab, `sky.hdr` nga Poly Haven). Nëse nuk ngarkohen, aplikacioni përdor modele të thjeshta të krijuara me kod.
 - `CREDITS.md`: burimet dhe licencat.

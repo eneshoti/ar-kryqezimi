@@ -65,6 +65,7 @@ button:disabled{opacity:.4}
 <script src="lib/three.min.js"></script>
 <script src="lib/GLTFLoader.js"></script>
 <script src="lib/RGBELoader.js"></script>
+<script src="js/traffic-rules.js"></script>
 <script>
 (function(){
 const $=id=>document.getElementById(id);
@@ -86,6 +87,12 @@ const SC=[
  r:{'A>B':'A kthen majtas: i jep përparësi makinës që vjen përballë (B).','A>C':'C vjen nga e djathta e A, ndaj ka përparësi.','C>B':'B vjen nga e djathta e C, ndaj C pret.'},
  ok:{B:'B kalon i pari: drejt dhe pa askënd nga e djathta.',C:'C kalon: B, që vinte nga e djathta, tashmë kaloi.',A:'A kthen majtas i fundit: B dhe C kaluan.'}}
 ];
+
+// Kontrollo rregullat e çdo skenari para nisjes së përvojës.
+SC.forEach((s, i) => {
+  const gabimet = window.TrafficRules.validoSkenarin(s);
+  if (gabimet.length) console.error('Gabime në skenarin ' + (i + 1) + ':', gabimet);
+});
 
 // ---------- Skena ----------
 const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
@@ -265,9 +272,11 @@ function clearArrows(){arrows.forEach(a=>dyn.remove(a));arrows=[]}
 function arrow(a,b,col){const p=cars[a].g.position.clone(),q=cars[b].g.position.clone();p.y=q.y=.42;const d=q.clone().sub(p),l=d.length();if(l<.5)return;d.normalize();
  const ar=new THREE.ArrowHelper(d,p.clone().addScaledVector(d,.25),l-.5,col||0xffb703,.14,.1);dyn.add(ar);arrows.push(ar)}
 function glow(id,on){const p=cars[id].paint;(Array.isArray(p)?p:[p]).forEach(m=>m.emissive&&m.emissive.setHex(on?0x8a1010:0))}
-function rounds(s){const ids=s.cars.map(c=>c[0]),out=[],seen=[];
- while(seen.length<ids.length){const n=ids.filter(i=>!seen.includes(i)&&s.y[i].every(o=>seen.includes(o)));if(!n.length)break;out.push(n);seen.push(...n)}
- return out.map(r=>r.join(' dhe ')).join(', pastaj ')}
+function rounds(s){
+ const rezultat=window.TrafficRules.llogaritRradhen(s);
+ if(rezultat.gabim){console.error('Nuk u llogarit radha:',rezultat.gabim);return 'Rendi i kalimit nuk mund të llogaritet.'}
+ return rezultat.radha.map(r=>r.join(' dhe ')).join(', pastaj ')
+}
 
 async function good(id){const s=SC[si];busy=true;clearArrows();msg('ok','Saktë · '+id+' kalon tani',s.ok[id]);
  await drive(id,0,1,2.3);passed.push(id);setBadge(id,String(passed.length),'#35c27b','#fff');
@@ -284,7 +293,7 @@ function explain(id){const s=SC[si];Object.values(cars).forEach(c=>c.g.scale.set
  s.y[id].forEach(o=>arrow(id,o));
  msg('info',id+' · '+NAME[cars[id].type],s.y[id].length?s.y[id].map(o=>s.r[id+'>'+o]).join(' '):s.ok[id])}
 function pick(id){if(mode==='explain'){explain(id);return}
- if(busy||passed.includes(id))return;const s=SC[si],blk=s.y[id].filter(o=>!passed.includes(o));
+ if(busy||passed.includes(id))return;const s=SC[si],blk=window.TrafficRules.merrBllokuesit(s,id,passed);
  if(blk.length)bad(id,blk[0]);else good(id)}
 function cast(){const h=ray.intersectObjects(Object.values(cars).map(c=>c.g),true);
  if(h.length){let o=h[0].object;while(o&&!(o.userData&&o.userData.id))o=o.parent;if(o){pick(o.userData.id);return}}

@@ -201,6 +201,32 @@ function upgrade(id){const c=cars[id],M=MODEL[c.type];if(!M||!LIB[M.f]||c.up)ret
  c.g.children.slice().forEach(x=>{if(x!==c.lab)c.g.remove(x)});c.g.add(S.wrap);c.paint=mats;c.up=true;c.lab.position.y=S.sz.y*k+.14}
 function prop(g,n,x,z,o){if(!LIB[n])return;const S=seat(inst(n),o.rot||0),k=o.h?o.h/S.sz.y:o.foot/Math.max(S.sz.x,S.sz.z);
  S.wrap.scale.setScalar(k);S.wrap.position.set(x,o.y===undefined?.05:o.y,z);g.add(S.wrap)}
+const signalLights=[];
+function makeTrafficSignal(g,x,z,faceX,faceZ){
+ const unit=new THREE.Group();unit.position.set(x,0,z);unit.rotation.y=Math.atan2(faceX,faceZ);
+ const metal=std(0x343b42,.48,.72),housing=std(0x171b20,.72,.15);
+ put(unit,new THREE.CylinderGeometry(.025,.032,1.18,10),metal,0,.59,0,true);
+ put(unit,new THREE.BoxGeometry(.2,.48,.17),housing,0,1.28,.015,true);
+ const lenses=[];
+ [[0xff2424,1.42],[0xffb51b,1.28],[0x28d45b,1.14]].forEach(([color,y])=>{
+  const visor=new THREE.Mesh(new THREE.CylinderGeometry(.058,.058,.035,16),housing);visor.rotation.x=Math.PI/2;visor.position.set(0,y,.115);unit.add(visor);
+  const mat=new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:.08,roughness:.28,metalness:.05});
+  const lens=new THREE.Mesh(new THREE.SphereGeometry(.043,16,12),mat);lens.position.set(0,y,.14);unit.add(lens);lenses.push(mat)
+ });
+ const cap=new THREE.Mesh(new THREE.BoxGeometry(.24,.045,.2),metal);cap.position.set(0,1.53,.015);unit.add(cap);
+ g.add(unit);signalLights.push({lenses,face:[faceX,faceZ]});
+}
+function setSignalPhase(){
+ const current=SC[si]&&SC[si].category==='Semaforët'?SC[si].cars.find(c=>!passed.includes(c[0])):null;
+ const active=current?current[1]:null;
+ const dirFor={S:[0,1],N:[0,-1],E:[1,0],W:[-1,0]};
+ signalLights.forEach(({lenses,face})=>{
+  const dir=Object.keys(dirFor).find(k=>dirFor[k][0]===face[0]&&dirFor[k][1]===face[1]);
+  const green=!!active&&dir===active;
+  const amber=false;
+  [0,1,2].forEach(i=>{lenses[i].emissiveIntensity=green?(i===2?1.5:.015):(i===0?1.1:.015)});
+ });
+}
 function buildCity(){const g=new THREE.Group();
  const fc=(sx,sz)=>Math.atan2(-sx,-sz);
  prop(g,'apartment',1.5,1.5,{foot:1.02,y:.05,rot:fc(1,1)});
@@ -209,7 +235,7 @@ function buildCity(){const g=new THREE.Group();
  prop(g,'icecream',2.0,-2.0,{foot:.68,y:.05,rot:fc(1,-1)});
  prop(g,'house',-1.3,-1.3,{foot:.78,y:.05,rot:fc(-1,-1)});
  [[.62,-.62],[-.62,.62]].forEach(p=>prop(g,'streetlight',p[0],p[1],{h:.62,y:.05}));
- [[.62,.62],[-.62,-.62]].forEach(p=>prop(g,'trafficlight',p[0],p[1],{h:.6,y:.05,rot:fc(p[0]>0?1:-1,p[1]>0?1:-1)}));
+ makeTrafficSignal(g,0,.72,0,1);makeTrafficSignal(g,0,-.72,0,-1);makeTrafficSignal(g,.72,0,1,0);makeTrafficSignal(g,-.72,0,-1,0);
  [[2.2,.66],[-2.2,-.66],[.66,-2.2],[-.66,2.2],[-2.2,2.3]].forEach(p=>prop(g,'tree',p[0],p[1],{h:.5,y:.05}));
  prop(g,'bench',-1.6,-.62,{foot:.3,y:.05});prop(g,'trashcan',-.62,-1.7,{h:.12,y:.05});prop(g,'trashbin',.62,1.0,{h:.12,y:.05});
  return g}
@@ -252,7 +278,7 @@ function load(i){si=i;summary=false;clearDyn();passed=[];mistakes=0;busy=false;t
  heading();
  $('legend').innerHTML=s.cars.map(c=>'<span class="chip"><b style="background:'+hex(c[4])+'">'+c[0]+'</b>'+NAME[c[3]]+'</span>').join('');
  $('dots').innerHTML=SC.map((x,k)=>'<i class="'+(results[k]!==undefined?'done':k===i?'on':'')+'"></i>').join('');
- $('fb').hidden=true;$('btnNext').hidden=true;$('segPlay').className=mode==='play'?'on':'';$('segLearn').className=mode==='explain'?'on':'';hint()}
+ $('fb').hidden=true;$('btnNext').hidden=true;$('segPlay').className=mode==='play'?'on':'';$('segLearn').className=mode==='explain'?'on':'';setSignalPhase();hint()}
 function heading(){$('kick').textContent=(SC[si].category||'Kryqëzim')+' · '+(si+1)+'/'+SC.length;$('title').textContent=SC[si].t}
 
 function hint(){$('hint').textContent=mode==='play'?'Prek makinën që mendon se kalon tani.':'Prek një makinë për të parë kujt i jep përparësi.'}
@@ -268,7 +294,7 @@ function rounds(s){
 }
 
 async function good(id){const s=SC[si];busy=true;clearArrows();msg('ok','Saktë · '+id+' kalon tani',s.ok[id]);
- await drive(id,0,1,2.3);passed.push(id);setBadge(id,String(passed.length),'#35c27b','#fff');
+ await drive(id,0,1,2.3);passed.push(id);setBadge(id,String(passed.length),'#35c27b','#fff');setSignalPhase();
  if(passed.length===s.cars.length){await wait(.5);finish()}busy=false}
 async function bad(id,blk){const s=SC[si];busy=true;mistakes++;clearArrows();
  await drive(id,0,.17,.5);glow(id,true);arrow(id,blk,0xef5b5b);msg('bad','Jo ende · '+id+' duhet të presë',s.r[id+'>'+blk]);

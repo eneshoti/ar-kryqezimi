@@ -2,24 +2,24 @@
 <html lang="sq">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>AR · Kush kalon i pari?</title>
 <style>
 :root{--ink:#f5f7fa;--mut:#aab6c3;--acc:#ffb703;--ok:#3ddc97;--bad:#ff6b6b;--glass:rgba(14,19,26,.74);--line:rgba(255,255,255,.12)}
-html,body{margin:0;height:100%;overflow:hidden;background:#10161d;color:var(--ink);font-family:system-ui,-apple-system,"SF Pro Text","Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
-#hud{position:fixed;inset:0;pointer-events:none;z-index:2}
+html,body{margin:0;height:100%;overflow:hidden;background:#10161d;color:var(--ink);font-family:system-ui,-apple-system,"SF Pro Text","Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;touch-action:none;overscroll-behavior:none}
+#hud{position:fixed;inset:0;pointer-events:none;z-index:2;touch-action:none}
 #hud>*{pointer-events:auto}
 .glass{background:var(--glass);-webkit-backdrop-filter:blur(16px) saturate(1.4);backdrop-filter:blur(16px) saturate(1.4);border:1px solid var(--line);border-radius:20px}
-#top{position:absolute;left:12px;right:12px;top:calc(10px + env(safe-area-inset-top,0px));padding:12px 14px}
-#kick{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);font-weight:600}
-#title{font-size:19px;font-weight:700;margin-top:2px;letter-spacing:-.01em}
-#dots{display:flex;gap:5px;margin:10px 0}
+#top{position:absolute;left:12px;right:12px;top:calc(7px + env(safe-area-inset-top,0px));padding:7px 11px;max-width:460px;margin:auto;background:rgba(14,19,26,.48);border-radius:14px}
+#kick{display:none}
+#title{font-size:15px;font-weight:700;margin:0;letter-spacing:0}
+#dots{display:none}
 #dots i{height:4px;flex:1;border-radius:2px;background:rgba(255,255,255,.16)}
 #dots i.on{background:var(--acc)}#dots i.done{background:var(--ok)}
-#legend{display:flex;gap:8px;flex-wrap:wrap}
+#legend{display:none}
 .chip{display:flex;align-items:center;gap:7px;font-size:12.5px;background:rgba(255,255,255,.08);border-radius:999px;padding:4px 10px 4px 4px}
 .chip b{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:11px;color:#10161d}
-#hint{font-size:13px;color:var(--mut);margin-top:9px}
+#hint{font-size:11px;line-height:1.25;color:#e0e7ef;margin-top:3px}
 #fb{position:absolute;left:12px;right:12px;bottom:calc(86px + env(safe-area-inset-bottom,0px));display:flex;gap:12px;padding:14px;align-items:flex-start}
 #fbi{flex:0 0 32px;height:32px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:16px;color:#0c1117;background:var(--acc)}
 #fbh{font-size:16px;font-weight:700;letter-spacing:-.01em}
@@ -82,13 +82,13 @@ SC.forEach((s, i) => {
 // ---------- Skena ----------
 const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);
-renderer.xr.enabled=true;renderer.outputEncoding=THREE.sRGBEncoding;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=parseFloat(new URLSearchParams(location.search).get('exp'))||.8;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.xr.enabled=true;renderer.outputEncoding=THREE.sRGBEncoding;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=parseFloat(new URLSearchParams(location.search).get('exp'))||.95;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 const cv=renderer.domElement;cv.style.cssText='position:fixed;inset:0;touch-action:none';
 document.body.insertBefore(cv,$('hud'));
 const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(50,innerWidth/innerHeight,0.01,50);
 const world=new THREE.Group(),dyn=new THREE.Group(),procWorld=new THREE.Group();world.add(dyn,procWorld);scene.add(world);
-scene.add(new THREE.HemisphereLight(0xffffff,0x5a6b7a,.3));
-const sun=new THREE.DirectionalLight(0xffffff,1.0);sun.position.set(2.2,4.5,1.8);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0004;
+scene.add(new THREE.HemisphereLight(0xffffff,0x758391,.48));
+const sun=new THREE.DirectionalLight(0xffffff,1.15);sun.position.set(2.2,4.5,1.8);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0004;
 world.add(sun,sun.target);
 let lastK=0;function fitSun(){const k=world.scale.x;if(k===lastK)return;lastK=k;const c=sun.shadow.camera;c.left=c.bottom=-3.4*k;c.right=c.top=3.4*k;c.near=.1*k;c.far=14*k;c.updateProjectionMatrix()}
 
@@ -101,7 +101,7 @@ function poly(g,cx,cy,r,n,rot){g.beginPath();for(let i=0;i<n;i++){const a=rot+i*
 function noiseCanvas(sz,base,spread,dots){const c=document.createElement('canvas');c.width=c.height=sz;const g=c.getContext('2d');g.fillStyle=base;g.fillRect(0,0,sz,sz);
  for(let i=0;i<dots;i++){const v=Math.random()*spread-spread/2;g.fillStyle='rgba('+(v>0?'255,255,255':'0,0,0')+','+(Math.abs(v)/255).toFixed(3)+')';g.fillRect(Math.random()*sz,Math.random()*sz,1+Math.random()*2,1+Math.random()*2)}return c}
 function mkTex(c,rep){const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;t.anisotropy=8;if(rep){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rep,rep)}return t}
-function roadTex(){const S=2048,u=S/5,c=noiseCanvas(S,'#41464c',42,52000),g=c.getContext('2d'),px=v=>v*u;
+function roadTex(){const S=2048,u=S/5,c=noiseCanvas(S,'#62676d',30,42000),g=c.getContext('2d'),px=v=>v*u;
  g.translate(S/2,S/2);
  for(let k=0;k<4;k++){g.save();g.rotate(k*Math.PI/2);
   g.fillStyle='rgba(0,0,0,.10)';g.fillRect(px(.07),px(.5),px(.24),px(2));g.fillRect(px(-.31),px(.5),px(.24),px(2)); // gjurmë gomash
@@ -116,7 +116,7 @@ function slabMat(grass){const c=noiseCanvas(512,grass?'#4d7a3a':'#b7b4ac',grass?
  return new THREE.MeshStandardMaterial({map:mkTex(c,grass?3:3),roughness:.96,metalness:0})}
 function buildWorld(){
  const bump=new THREE.CanvasTexture(noiseCanvas(512,'#808080',120,12000));bump.wrapS=bump.wrapT=THREE.RepeatWrapping;bump.repeat.set(5,5);
- const road=new THREE.Mesh(new THREE.PlaneGeometry(5,5),new THREE.MeshStandardMaterial({map:roadTex(),bumpMap:bump,bumpScale:.22,roughness:.97,metalness:0}));
+ const road=new THREE.Mesh(new THREE.PlaneGeometry(5,5),new THREE.MeshStandardMaterial({map:roadTex(),bumpMap:bump,bumpScale:.12,roughness:.94,metalness:0}));
  road.rotation.x=-Math.PI/2;road.position.y=-.002;road.receiveShadow=true;procWorld.add(road);
  [-1,1].forEach(sx=>[-1,1].forEach(sz=>{const m=new THREE.Mesh(new THREE.BoxGeometry(2.12,.05,2.12),slabMat(sx<0&&sz<0));
   m.position.set(sx*1.44,.025,sz*1.44);m.receiveShadow=true;m.castShadow=true;procWorld.add(m)}))}
@@ -197,7 +197,7 @@ function upgrade(id){const c=cars[id],M=MODEL[c.type];if(!M||!LIB[M.f]||c.up)ret
  const mats=[];root.traverse(m=>{if(m.isMesh)[].concat(m.material).forEach(x=>mats.push(x))});
  c.g.children.slice().forEach(x=>{if(x!==c.lab)c.g.remove(x)});c.g.add(S.wrap);c.paint=mats;c.up=true;c.lab.position.y=S.sz.y*k+.14}
 function prop(g,n,x,z,o){if(!LIB[n])return;const S=seat(inst(n),o.rot||0),k=o.h?o.h/S.sz.y:o.foot/Math.max(S.sz.x,S.sz.z);
- S.wrap.scale.setScalar(k);S.wrap.position.set(x,o.y===undefined?.05:o.y,z);g.add(S.wrap)}
+ S.wrap.scale.setScalar(k);S.wrap.position.set(x,o.y===undefined?.015:o.y,z);g.add(S.wrap)}
 function buildCity(){const g=new THREE.Group();
  const fc=(sx,sz)=>Math.atan2(-sx,-sz);
  prop(g,'apartment',1.5,1.5,{foot:1.45,rot:fc(1,1)});

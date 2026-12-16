@@ -240,7 +240,7 @@ function buildCity(){const g=new THREE.Group();
  prop(g,'bench',-1.6,-.62,{foot:.3,y:.05});prop(g,'trashcan',-.62,-1.7,{h:.12,y:.05});prop(g,'trashbin',.62,1.0,{h:.12,y:.05});
  return g}
 function addSigns(){const s=SC[si];if(s.stop)sign('stop',s.stop);(s.yield||[]).forEach(f=>sign('yield',f));(s.prio||[]).forEach(f=>sign('prio',f))}
-function applyModels(){if(LIB.apartment){if(cityGroup)world.remove(cityGroup);cityGroup=buildCity();world.add(cityGroup)}
+function applyModels(){if(LIB.apartment){if(cityGroup)world.remove(cityGroup);cityGroup=buildCity();world.add(cityGroup);setSignalPhase()}
  if(Object.keys(cars).length){dyn.children.filter(o=>o.userData.sign).forEach(o=>dyn.remove(o));addSigns()}
  Object.keys(cars).forEach(upgrade)}
 function loadSky(){if(typeof THREE.RGBELoader!=='function')return;

@@ -129,9 +129,12 @@ function sign(kind,from){const h=DIR[from],r=[-h[1],h[0]],x=-h[0]*.75+r[0]*.62,z
   else if(kind==='yield'){poly(g,128,128,124,3,Math.PI/2);g.fillStyle='#d3262b';g.fill();poly(g,128,116,103,3,Math.PI/2);g.fillStyle='#fff';g.fill()}
   else{poly(g,128,128,124,4,0);g.fillStyle='#fff';g.fill();poly(g,128,128,105,4,0);g.fillStyle='#f4c20d';g.fill()}});
  const grp=new THREE.Group();grp.userData.sign=true;grp.position.set(x,0,z);
- put(grp,new THREE.CylinderGeometry(.014,.014,.48,8),std(0xb9bec4,.4,.6),0,.2,0,true);
- const p=new THREE.Mesh(new THREE.PlaneGeometry(.36,.36),new THREE.MeshBasicMaterial({map:tx,transparent:true,side:THREE.DoubleSide}));
- p.position.y=.56;p.rotation.y=Math.atan2(-h[0],-h[1]);grp.add(p);dyn.add(grp)}
+ const pole=std(0x8d969e,.42,.72),edge=std(0xf3f4f5,.55,.15);
+ put(grp,new THREE.CylinderGeometry(.018,.022,.82,10),pole,0,.41,0,true);
+ put(grp,new THREE.BoxGeometry(.53,.53,.035),edge,0,.88,0,true);
+ const p=new THREE.Mesh(new THREE.PlaneGeometry(.49,.49),new THREE.MeshBasicMaterial({map:tx,transparent:true,side:THREE.DoubleSide,toneMapped:false}));
+ p.position.set(0,.88,.021);p.rotation.y=Math.atan2(-h[0],-h[1]);grp.add(p);
+ const back=new THREE.Mesh(new THREE.PlaneGeometry(.49,.49),std(0x33383d,.8));back.position.set(0,.88,-.021);grp.add(back);dyn.add(grp)}
 
 // ---------- Automjete (modele të krijuara me gjeometri) ----------
 const GLASS=new THREE.MeshStandardMaterial({color:0x1a2735,metalness:.85,roughness:.1});
@@ -329,23 +332,37 @@ ctrl.addEventListener('select',()=>{
   world.visible=true;stage='running';reticle.visible=false;wantAnchor=true;
   if(!Object.keys(cars).length)load(0);else{heading();hint()}msg('info','Kryqëzimi u vendos','Përdor dy gishta për ta zmadhuar ose zvogëluar. Prek një makinë për të parë kush ka përparësi.');$('hint').textContent='Dy gishta: zmadhim/zvogëlim · Një prekje: zgjidh makinën.';popIn();return}
  if(stage==='running'){const m=new THREE.Matrix4().extractRotation(ctrl.matrixWorld);
-  ray.ray.origin.setFromMatrixPosition(ctrl.matrixWorld);ray.ray.direction.set(0,0,-1).applyMatrix4(m);cast()}});
-
-// Në AR, pinch ndryshon vetëm madhësinë e kryqëzimit 3D, jo zmadhimin e ndërfaqes.
-const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
-
-// Pamja 3D pa AR: tërhiq për rrotullim, prek për të zgjedhur
-let th=.6,ph=.75,viewRadius=7.2,dr=null,lastV=null;
-const activePointers=new Map();let pinchDistance=0;
-function zoomScene(factor){if(renderer.xr.isPresenting){world.scale.setScalar(clamp(world.scale.x*factor,.03,1.2));return}viewRadius=clamp(viewRadius/factor,3.2,13);}
-cv.addEventListener('wheel',e=>{e.preventDefault();zoomScene(Math.exp(-e.deltaY*.001));}, {passive:false});
-cv.addEventListener('pointerdown',e=>{try{cv.setPointerCapture(e.pointerId)}catch(_){}activePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(activePointers.size===2){const p=[...activePointers.values()];pinchDistance=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y);dr=null;return}dr={x:e.clientX,y:e.clientY,m:0}});
-cv.addEventListener('pointermove',e=>{if(activePointers.has(e.pointerId)){activePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(activePointers.size===2){const p=[...activePointers.values()],d=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y);if(pinchDistance>0&&d>0)zoomScene(d/pinchDistance);pinchDistance=d;dr=null;return}}if(!dr||renderer.xr.isPresenting)return;const dx=e.clientX-dr.x,dy=e.clientY-dr.y;dr.m+=Math.abs(dx)+Math.abs(dy);dr.x=e.clientX;dr.y=e.clientY;th-=dx*.01;ph=Math.min(1.4,Math.max(.2,ph+dy*.01))});
-function finishPointer(e){activePointers.delete(e.pointerId);if(activePointers.size<2)pinchDistance=0;if(dr&&dr.m<8&&!renderer.xr.isPresenting&&stage==='running'){
- ray.setFromCamera(new THREE.Vector2(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1),camera);cast()}dr=null}
-cv.addEventListener('pointerup',finishPointer);
-cv.addEventListener('pointercancel',e=>{activePointers.delete(e.pointerId);pinchDistance=0;dr=null});
-cv.addEventListener('lostpointercapture',e=>{activePointers.delete(e.pointerId);if(activePointers.size<2)pinchDistance=0;dr=null});
+  ray.ray.origin.setFromMatrixPosition(ctrl.matrixWorld);ray.ray.direction.set(0,0,-1).applyMatriconst activePointers=new Map();let pinchDistance=0;
+function zoomScene(factor){if(renderer.xr.isPresenting){world.scale.setScalar(clamp(world.scale.x*factor,.035,.9));return}viewRadius=clamp(viewRadius/factor,3.2,13);}
+cv.addEventListener('wheel',e=>{e.preventDefault();zoomScene(Math.exp(-e.deltaY*.001));},{passive:false});
+// Touch events arrive on the DOM overlay in Needle Go, not reliably on the WebGL canvas.
+// Capture at document level so the two-finger gesture always scales only the 3D world.
+document.addEventListener('pointerdown',e=>{
+ if(e.target.closest('button,input,select,textarea,a'))return;
+ if(e.pointerType==='touch')e.preventDefault();
+ activePointers.set(e.pointerId,{x:e.clientX,y:e.clientY,target:e.target});
+ if(activePointers.size===2){const p=[...activePointers.values()];pinchDistance=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y);dr=null;return}
+ if(activePointers.size===1)dr={x:e.clientX,y:e.clientY,m:0,target:e.target};
+},{capture:true,passive:false});
+document.addEventListener('pointermove',e=>{
+ if(!activePointers.has(e.pointerId))return;
+ if(e.pointerType==='touch')e.preventDefault();
+ activePointers.set(e.pointerId,{x:e.clientX,y:e.clientY,target:e.target});
+ if(activePointers.size===2){const p=[...activePointers.values()],d=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y);if(pinchDistance>0&&d>0)zoomScene(d/pinchDistance);pinchDistance=d;dr=null;return}
+ if(!dr||renderer.xr.isPresenting)return;
+ const dx=e.clientX-dr.x,dy=e.clientY-dr.y;dr.m+=Math.abs(dx)+Math.abs(dy);dr.x=e.clientX;dr.y=e.clientY;th-=dx*.01;ph=Math.min(1.4,Math.max(.2,ph+dy*.01))
+},{capture:true,passive:false});
+function finishPointer(e){
+ const wasPinching=activePointers.size>1,info=activePointers.get(e.pointerId);activePointers.delete(e.pointerId);
+ if(activePointers.size<2)pinchDistance=0;
+ if(!wasPinching&&dr&&dr.m<8&&!renderer.xr.isPresenting&&stage==='running'&&info&&info.target===cv){
+  ray.setFromCamera(new THREE.Vector2(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1),camera);cast()
+ }
+ dr=null
+}
+document.addEventListener('pointerup',finishPointer,{capture:true});
+document.addEventListener('pointercancel',e=>{activePointers.delete(e.pointerId);pinchDistance=0;dr=null},{capture:true});
+document.addEventListener('lostpointercapture',e=>{activePointers.delete(e.pointerId);if(activePointers.size<2)pinchDistance=0;dr=null},{capture:true});
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
 
 let last=performance.now();

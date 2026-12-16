@@ -11,9 +11,11 @@ workflows:
           brew install xcodegen
       - name: Generate Xcode project
         script: |
-          xcodegen generate --spec native/project.yml
+          cd native
+          xcodegen generate --spec project.yml
       - name: Compile unsigned iOS app
         script: |
+          cd native
           xcodebuild \
             -project ARKryqezimiNative.xcodeproj \
             -scheme ARKryqezimiNative \
@@ -22,5 +24,6 @@ workflows:
             CODE_SIGNING_ALLOWED=NO \
             build
     artifacts:
+      - native/DerivedData/Build/Products/Debug-iphoneos/*.app
       - $HOME/Library/Developer/Xcode/DerivedData/**/Build/Products/Debug-iphoneos/*.app
       - /tmp/xcodebuild_logs/*.log

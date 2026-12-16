@@ -48,3 +48,31 @@ test('të gjithë skenarët realë kanë rend kalimi të plotë', () => {
     assert.equal(result.radha.flat().length, scenario.cars.length);
   }
 });
+
+
+test('skenarët e kategorizuar kanë etiketa të vlefshme', () => {
+  const categories = new Set([
+    'Përparësia',
+    'Shenjat',
+    'Kthimet',
+    'Semaforët',
+    'Situata të veçanta'
+  ]);
+  for (const scenario of realScenarios) {
+    assert.ok(categories.has(scenario.category), scenario.t + ' duhet të ketë kategori të vlefshme');
+  }
+});
+
+test('shenja Jep përparësi është e dukshme dhe bllokon hyrjen nga krahu dytësor', () => {
+  const scenario = realScenarios.find((item) => item.t === 'Shenja Jep përparësi');
+  assert.ok(scenario);
+  assert.deepEqual(scenario.yield, ['S']);
+  assert.deepEqual(rules.merrBllokuesit(scenario, 'A'), ['B', 'C']);
+});
+
+test('lëvizjet konfliktuale në skenarët me semafor dhe kthim majtas kalojnë veçmas', () => {
+  const lights = realScenarios.find((item) => item.category === 'Semaforët');
+  const leftTurn = realScenarios.find((item) => item.t === 'Përparësi përballë në kthim majtas');
+  assert.deepEqual(rules.llogaritRradhen(lights).radha, [['A'], ['B'], ['C']]);
+  assert.deepEqual(rules.llogaritRradhen(leftTurn).radha, [['B'], ['C'], ['A']]);
+});

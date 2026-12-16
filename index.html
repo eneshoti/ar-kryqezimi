@@ -87,8 +87,8 @@ const cv=renderer.domElement;cv.style.cssText='position:fixed;inset:0;touch-acti
 document.body.insertBefore(cv,$('hud'));
 const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(50,innerWidth/innerHeight,0.01,50);
 const world=new THREE.Group(),dyn=new THREE.Group(),procWorld=new THREE.Group();world.add(dyn,procWorld);scene.add(world);
-scene.add(new THREE.HemisphereLight(0xffffff,0x758391,.48));
-const sun=new THREE.DirectionalLight(0xffffff,1.15);sun.position.set(2.2,4.5,1.8);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0004;
+scene.add(new THREE.HemisphereLight(0xffffff,0x9aa5ad,.62));
+const sun=new THREE.DirectionalLight(0xffffff,1.28);sun.position.set(2.2,4.5,1.8);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0004;
 world.add(sun,sun.target);
 let lastK=0;function fitSun(){const k=world.scale.x;if(k===lastK)return;lastK=k;const c=sun.shadow.camera;c.left=c.bottom=-3.4*k;c.right=c.top=3.4*k;c.near=.1*k;c.far=14*k;c.updateProjectionMatrix()}
 
@@ -101,7 +101,7 @@ function poly(g,cx,cy,r,n,rot){g.beginPath();for(let i=0;i<n;i++){const a=rot+i*
 function noiseCanvas(sz,base,spread,dots){const c=document.createElement('canvas');c.width=c.height=sz;const g=c.getContext('2d');g.fillStyle=base;g.fillRect(0,0,sz,sz);
  for(let i=0;i<dots;i++){const v=Math.random()*spread-spread/2;g.fillStyle='rgba('+(v>0?'255,255,255':'0,0,0')+','+(Math.abs(v)/255).toFixed(3)+')';g.fillRect(Math.random()*sz,Math.random()*sz,1+Math.random()*2,1+Math.random()*2)}return c}
 function mkTex(c,rep){const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;t.anisotropy=8;if(rep){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rep,rep)}return t}
-function roadTex(){const S=2048,u=S/5,c=noiseCanvas(S,'#62676d',30,42000),g=c.getContext('2d'),px=v=>v*u;
+function roadTex(){const S=2048,u=S/5,c=noiseCanvas(S,'#777b80',22,42000),g=c.getContext('2d'),px=v=>v*u;
  g.translate(S/2,S/2);
  for(let k=0;k<4;k++){g.save();g.rotate(k*Math.PI/2);
   g.fillStyle='rgba(0,0,0,.10)';g.fillRect(px(.07),px(.5),px(.24),px(2));g.fillRect(px(-.31),px(.5),px(.24),px(2)); // gjurmë gomash
@@ -115,23 +115,23 @@ function slabMat(grass){const c=noiseCanvas(512,grass?'#4d7a3a':'#b7b4ac',grass?
  if(!grass){g.strokeStyle='rgba(0,0,0,.2)';g.lineWidth=2;for(let i=0;i<=512;i+=64){g.beginPath();g.moveTo(i,0);g.lineTo(i,512);g.stroke();g.beginPath();g.moveTo(0,i);g.lineTo(512,i);g.stroke()}}
  return new THREE.MeshStandardMaterial({map:mkTex(c,grass?3:3),roughness:.96,metalness:0})}
 function buildWorld(){
- const bump=new THREE.CanvasTexture(noiseCanvas(512,'#808080',120,12000));bump.wrapS=bump.wrapT=THREE.RepeatWrapping;bump.repeat.set(5,5);
- const road=new THREE.Mesh(new THREE.PlaneGeometry(5,5),new THREE.MeshStandardMaterial({map:roadTex(),bumpMap:bump,bumpScale:.12,roughness:.94,metalness:0}));
+ const bump=new THREE.CanvasTexture(noiseCanvas(512,'#858585',72,9000));bump.wrapS=bump.wrapT=THREE.RepeatWrapping;bump.repeat.set(5,5);
+ const road=new THREE.Mesh(new THREE.PlaneGeometry(5,5),new THREE.MeshStandardMaterial({map:roadTex(),bumpMap:bump,bumpScale:.07,roughness:.92,metalness:0}));
  road.rotation.x=-Math.PI/2;road.position.y=-.002;road.receiveShadow=true;procWorld.add(road);
  [-1,1].forEach(sx=>[-1,1].forEach(sz=>{const m=new THREE.Mesh(new THREE.BoxGeometry(2.12,.05,2.12),slabMat(sx<0&&sz<0));
   m.position.set(sx*1.44,.025,sz*1.44);m.receiveShadow=true;m.castShadow=true;procWorld.add(m)}))}
 buildWorld();
 
 function sign(kind,from){const h=DIR[from],r=[-h[1],h[0]],x=-h[0]*.75+r[0]*.62,z=-h[1]*.75+r[1]*.62;
- if(kind==='stop'&&LIB.stopsign){const gp=new THREE.Group();gp.userData.sign=true;gp.position.set(x,0,z);prop(gp,'stopsign',0,0,{h:.34,rot:Math.atan2(-h[0],-h[1])});dyn.add(gp);return}
+ if(kind==='stop'&&LIB.stopsign){const gp=new THREE.Group();gp.userData.sign=true;gp.position.set(x,0,z);prop(gp,'stopsign',0,0,{h:.48,y:.05,rot:Math.atan2(-h[0],-h[1])});dyn.add(gp);return}
  const tx=ctex(256,256,g=>{g.fillStyle='#fff';
   if(kind==='stop'){poly(g,128,128,124,8,Math.PI/8);g.fillStyle='#fff';g.fill();poly(g,128,128,108,8,Math.PI/8);g.fillStyle='#d3262b';g.fill();g.fillStyle='#fff';g.font='bold 72px Arial';g.textAlign='center';g.textBaseline='middle';g.fillText('STOP',128,134)}
   else if(kind==='yield'){poly(g,128,128,124,3,Math.PI/2);g.fillStyle='#d3262b';g.fill();poly(g,128,116,103,3,Math.PI/2);g.fillStyle='#fff';g.fill()}
   else{poly(g,128,128,124,4,0);g.fillStyle='#fff';g.fill();poly(g,128,128,105,4,0);g.fillStyle='#f4c20d';g.fill()}});
  const grp=new THREE.Group();grp.userData.sign=true;grp.position.set(x,0,z);
- put(grp,new THREE.CylinderGeometry(.01,.01,.36,6),std(0xb9bec4,.4,.6),0,.2,0,true);
- const p=new THREE.Mesh(new THREE.PlaneGeometry(.26,.26),new THREE.MeshBasicMaterial({map:tx,transparent:true,side:THREE.DoubleSide}));
- p.position.y=.42;p.rotation.y=Math.atan2(-h[0],-h[1]);grp.add(p);dyn.add(grp)}
+ put(grp,new THREE.CylinderGeometry(.014,.014,.48,8),std(0xb9bec4,.4,.6),0,.2,0,true);
+ const p=new THREE.Mesh(new THREE.PlaneGeometry(.36,.36),new THREE.MeshBasicMaterial({map:tx,transparent:true,side:THREE.DoubleSide}));
+ p.position.y=.56;p.rotation.y=Math.atan2(-h[0],-h[1]);grp.add(p);dyn.add(grp)}
 
 // ---------- Automjete (modele të krijuara me gjeometri) ----------
 const GLASS=new THREE.MeshStandardMaterial({color:0x1a2735,metalness:.85,roughness:.1});
@@ -197,18 +197,18 @@ function upgrade(id){const c=cars[id],M=MODEL[c.type];if(!M||!LIB[M.f]||c.up)ret
  const mats=[];root.traverse(m=>{if(m.isMesh)[].concat(m.material).forEach(x=>mats.push(x))});
  c.g.children.slice().forEach(x=>{if(x!==c.lab)c.g.remove(x)});c.g.add(S.wrap);c.paint=mats;c.up=true;c.lab.position.y=S.sz.y*k+.14}
 function prop(g,n,x,z,o){if(!LIB[n])return;const S=seat(inst(n),o.rot||0),k=o.h?o.h/S.sz.y:o.foot/Math.max(S.sz.x,S.sz.z);
- S.wrap.scale.setScalar(k);S.wrap.position.set(x,o.y===undefined?.015:o.y,z);g.add(S.wrap)}
+ S.wrap.scale.setScalar(k);S.wrap.position.set(x,o.y===undefined?.05:o.y,z);g.add(S.wrap)}
 function buildCity(){const g=new THREE.Group();
  const fc=(sx,sz)=>Math.atan2(-sx,-sz);
- prop(g,'apartment',1.5,1.5,{foot:1.45,rot:fc(1,1)});
- prop(g,'panelki',-1.5,1.5,{foot:1.7,rot:fc(-1,1)});
- prop(g,'shop',1.15,-1.15,{foot:1.0,rot:fc(1,-1)});
- prop(g,'icecream',2.0,-2.0,{foot:.9,rot:fc(1,-1)});
- prop(g,'house',-1.3,-1.3,{foot:1.0,rot:fc(-1,-1)});
- [[.62,-.62],[-.62,.62]].forEach(p=>prop(g,'streetlight',p[0],p[1],{h:.62}));
- [[.62,.62],[-.62,-.62]].forEach(p=>prop(g,'trafficlight',p[0],p[1],{h:.6,rot:fc(p[0]>0?1:-1,p[1]>0?1:-1)}));
- [[2.2,.66],[-2.2,-.66],[.66,-2.2],[-.66,2.2],[-2.2,2.3]].forEach(p=>prop(g,'tree',p[0],p[1],{h:.5}));
- prop(g,'bench',-1.6,-.62,{foot:.3});prop(g,'trashcan',-.62,-1.7,{h:.12});prop(g,'trashbin',.62,1.0,{h:.12});
+ prop(g,'apartment',1.5,1.5,{foot:1.02,y:.05,rot:fc(1,1)});
+ prop(g,'panelki',-1.5,1.5,{foot:1.12,y:.05,rot:fc(-1,1)});
+ prop(g,'shop',1.15,-1.15,{foot:.78,y:.05,rot:fc(1,-1)});
+ prop(g,'icecream',2.0,-2.0,{foot:.68,y:.05,rot:fc(1,-1)});
+ prop(g,'house',-1.3,-1.3,{foot:.78,y:.05,rot:fc(-1,-1)});
+ [[.62,-.62],[-.62,.62]].forEach(p=>prop(g,'streetlight',p[0],p[1],{h:.62,y:.05}));
+ [[.62,.62],[-.62,-.62]].forEach(p=>prop(g,'trafficlight',p[0],p[1],{h:.6,y:.05,rot:fc(p[0]>0?1:-1,p[1]>0?1:-1)}));
+ [[2.2,.66],[-2.2,-.66],[.66,-2.2],[-.66,2.2],[-2.2,2.3]].forEach(p=>prop(g,'tree',p[0],p[1],{h:.5,y:.05}));
+ prop(g,'bench',-1.6,-.62,{foot:.3,y:.05});prop(g,'trashcan',-.62,-1.7,{h:.12,y:.05});prop(g,'trashbin',.62,1.0,{h:.12,y:.05});
  return g}
 function addSigns(){const s=SC[si];if(s.stop)sign('stop',s.stop);(s.yield||[]).forEach(f=>sign('yield',f));(s.prio||[]).forEach(f=>sign('prio',f))}
 function applyModels(){if(LIB.apartment){if(cityGroup)world.remove(cityGroup);cityGroup=buildCity();world.add(cityGroup)}
@@ -241,9 +241,9 @@ function setBadge(id,txt,bg,fg){const old=cars[id].lab,n=badge(txt,bg,fg);n.posi
 
 function clearDyn(){while(dyn.children.length)dyn.remove(dyn.children[0]);cars={};arrows=[]}
 function load(i){si=i;summary=false;clearDyn();passed=[];mistakes=0;busy=false;tw.length=0;const s=SC[i];
- s.cars.forEach(c=>{const id=c[0],v=vehicle(c[3],c[4]),curve=geo(c);v.g.userData.id=id;dyn.add(v.g);
+ s.cars.forEach(c=>{const id=c[0],v=vehicle(c[3],c[4]),curve=geo(c);v.g.scale.setScalar(1.38);v.g.userData.id=id;dyn.add(v.g);
   const tube=new THREE.Mesh(new THREE.TubeGeometry(curve,24,.008,6),new THREE.MeshBasicMaterial({color:c[4],transparent:true,opacity:.35}));tube.position.y=.012;dyn.add(tube);
-  const lab=badge(id,hex(c[4]),'#10161d');lab.position.set(0,v.h+(c[3]==='moto'?.42:.28),0);v.g.add(lab);
+  const lab=badge(id,hex(c[4]),'#10161d');lab.position.set(0,v.h+(c[3]==='moto'?.5:.34),0);v.g.add(lab);
   cars[id]={g:v.g,curve,paint:v.paint,lab,type:c[3],color:c[4]};place(id,0);if(READY)upgrade(id)});
  addSigns();
  heading();
@@ -310,7 +310,7 @@ async function startAR(){
   renderer.xr.setReferenceSpaceType('local');await renderer.xr.setSession(s);bg(true);
   const v=await s.requestReferenceSpace('viewer');hitSrc=await s.requestHitTestSource({space:v});
   s.addEventListener('end',()=>{hitSrc=null;anchor=null;wantAnchor=false;inAR=false;stage='idle';reticle.visible=false;bg(false);hud(false)});
-  inAR=true;scene.background=null;world.scale.setScalar(.09);world.visible=false;stage='placing';
+  inAR=true;scene.background=null;world.scale.setScalar(.12);world.visible=false;stage='placing';
   hud(true);clearDyn();$('kick').textContent='AR';$('title').textContent='Vendos kryqëzimin';$('dots').innerHTML='';$('legend').innerHTML='';
   $('hint').textContent='Po kërkoj tavolinën. Lëviz telefonin ngadalë mbi të.';$('fb').hidden=true;$('btnNext').hidden=true;
  }catch(e){bg(false);$('status').textContent='AR nuk u nis: '+e.message}}
@@ -320,7 +320,7 @@ const rm=(g,o)=>new THREE.Mesh(g.rotateX(-Math.PI/2),new THREE.MeshBasicMaterial
 const reticle=new THREE.Group(),rRing=rm(new THREE.RingGeometry(.075,.088,48),.95),rOut=rm(new THREE.RingGeometry(.115,.121,48),.4),rDot=rm(new THREE.CircleGeometry(.01,16),1);
 reticle.add(rRing,rOut,rDot);[rRing,rOut,rDot].forEach(m=>m.renderOrder=20);
 reticle.matrixAutoUpdate=false;reticle.visible=false;scene.add(reticle);
-function popIn(){const k=world.scale.x;tween(.6,u=>world.scale.setScalar(k*(.55+.45*(1-Math.pow(1-u,3)))))}
+function popIn(){const k=world.scale.x;tween(.6,u=>world.scale.setScalar(k*(.72+.28*(1-Math.pow(1-u,3)))))}
 const ctrl=renderer.xr.getController(0);scene.add(ctrl);
 ctrl.addEventListener('select',()=>{
  if(stage==='placing'){if(!reticle.visible)return;

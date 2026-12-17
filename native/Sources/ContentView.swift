@@ -3,6 +3,8 @@ import SwiftUI
 struct ContentView: View {
     @State private var selectedTab: AppTab = .home
     @State private var isARActive = false
+    @State private var isDepthDiagnosticActive = false
+    @State private var depthDiagnosticStatus = "Duke përgatitur Metal dhe LiDAR…"
     @State private var status = "Lëviz telefonin ngadalë për të skanuar sipërfaqen."
     @State private var isPlaced = false
     @State private var resetID = UUID()
@@ -16,7 +18,9 @@ struct ContentView: View {
     var body: some View {
         ZStack {
             ink.ignoresSafeArea()
-            if isARActive {
+            if isDepthDiagnosticActive {
+                depthDiagnosticExperience
+            } else if isARActive {
                 arExperience
             } else {
                 mainExperience
@@ -159,6 +163,30 @@ struct ContentView: View {
                 statCard(value: "AR", label: "3D interaktiv", icon: "arkit")
                 statCard(value: "\(score)", label: "Pikë", icon: "trophy.fill")
             }
+
+            Button {
+                isDepthDiagnosticActive = true
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "sensor.tag.radiowaves.forward.fill")
+                        .foregroundStyle(accent)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Diagnostika LiDAR · Metal")
+                            .font(.system(size: 13, weight: .bold))
+                        Text("Test laboratorik i hartës së thellësisë")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.white.opacity(0.55))
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(accent)
+                }
+                .padding(15)
+                .background(.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 16))
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(accent.opacity(0.25), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
 
             quizCard
 
@@ -303,6 +331,63 @@ struct ContentView: View {
             Text("Progresi në këtë version demonstrues ruhet vetëm gjatë sesionit aktual.")
                 .font(.system(size: 12))
                 .foregroundStyle(.white.opacity(0.45))
+        }
+    }
+
+    private var depthDiagnosticExperience: some View {
+        ZStack(alignment: .top) {
+            Color.black.ignoresSafeArea()
+            DepthDiagnosticView(status: $depthDiagnosticStatus)
+                .ignoresSafeArea()
+
+            VStack(spacing: 12) {
+                HStack {
+                    Button {
+                        isDepthDiagnosticActive = false
+                    } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 15, weight: .bold))
+                            .frame(width: 42, height: 42)
+                            .background(.ultraThinMaterial, in: Circle())
+                    }
+                    Spacer()
+                    VStack(spacing: 3) {
+                        Text("DIAGNOSTIKA LiDAR")
+                            .font(.system(size: 11, weight: .black))
+                            .tracking(1.3)
+                        Text("METAL · DEPTH MAP")
+                            .font(.system(size: 8, weight: .bold))
+                            .tracking(1.2)
+                            .foregroundStyle(.white.opacity(0.55))
+                    }
+                    Spacer()
+                    Image(systemName: "wave.3.right")
+                        .foregroundStyle(Color(red: 0.23, green: 0.82, blue: 0.66))
+                        .frame(width: 42, height: 42)
+                        .background(.ultraThinMaterial, in: Circle())
+                }
+                .padding(.horizontal, 18)
+                .padding(.top, 8)
+
+                Text(depthDiagnosticStatus)
+                    .font(.system(size: 11, weight: .medium))
+                    .lineSpacing(3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(14)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
+                    .padding(.horizontal, 18)
+
+                Spacer()
+
+                Text("Pamja bardh e zi paraqet distancën e matur nga LiDAR. Kjo fazë teston vetëm depth map; kryqëzimi AR nuk shfaqet këtu.")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.white.opacity(0.72))
+                    .padding(13)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+                    .padding(.horizontal, 18)
+                    .padding(.bottom, 12)
+            }
         }
     }
 

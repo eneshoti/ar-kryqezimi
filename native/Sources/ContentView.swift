@@ -160,10 +160,100 @@ struct ContentView: View {
                 statCard(value: "\(score)", label: "Pikë", icon: "trophy.fill")
             }
 
+            quizCard
+
             sectionHeading("Vazhdo mësimin", trailing: "SHIKO TË GJITHA")
             lessonCard(number: "01", title: "Kryqëzimi pa sinjalizim", subtitle: "Rregulli i përparësisë nga e djathta", tag: "BAZAT", progress: 0.35)
             lessonCard(number: "02", title: "Rruga kryesore", subtitle: "Shenjat dhe dhënia e përparësisë", tag: "NIVELI 1", progress: 0)
         }
+    }
+
+    private var quizCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("PYETJE PRAKTIKE")
+                    .font(.system(size: 9, weight: .black))
+                    .tracking(1.5)
+                    .foregroundStyle(accent)
+                Spacer()
+                Text("01 / 04")
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.45))
+            }
+            Text("Në një kryqëzim pa shenja dhe pa semafor, cilin rregull duhet të kontrollosh?")
+                .font(.system(size: 16, weight: .bold, design: .rounded))
+                .fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: 8) {
+                answerButton("Të drejtën e përparësisë nga e djathta", index: 0)
+                answerButton("Vetëm madhësinë e automjetit", index: 1)
+                answerButton("Shpejtësinë e automjetit tjetër", index: 2)
+            }
+            if hasAnswered {
+                HStack(alignment: .top, spacing: 9) {
+                    Image(systemName: selectedAnswer == 0 ? "checkmark.circle.fill" : "info.circle.fill")
+                        .foregroundStyle(selectedAnswer == 0 ? accent : .orange)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(selectedAnswer == 0 ? "Saktë! +10 XP" : "Përgjigjja e saktë është alternativa e parë.")
+                            .font(.system(size: 12, weight: .bold))
+                        Text("Ky është një ushtrim demonstrues. Rregullat dhe skenarët finalë do të verifikohen sipas legjislacionit të Malit të Zi.")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.white.opacity(0.58))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+                Button {
+                    selectedAnswer = nil
+                    hasAnswered = false
+                } label: {
+                    Text("Provo përsëri")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(accent)
+                }
+            }
+        }
+        .padding(17)
+        .background(Color(red: 0.09, green: 0.15, blue: 0.20), in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(accent.opacity(0.22), lineWidth: 1))
+    }
+
+    private func answerButton(_ title: String, index: Int) -> some View {
+        let isSelected = selectedAnswer == index
+        return Button {
+            guard !hasAnswered else { return }
+            selectedAnswer = index
+            hasAnswered = true
+            if index == 0 { score += 10 }
+        } label: {
+            HStack(spacing: 10) {
+                Text(["A", "B", "C"][index])
+                    .font(.system(size: 11, weight: .black, design: .rounded))
+                    .foregroundStyle(isSelected ? ink : accent)
+                    .frame(width: 25, height: 25)
+                    .background(isSelected ? accent : accent.opacity(0.12), in: Circle())
+                Text(title)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.9))
+                    .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                if hasAnswered && isSelected {
+                    Image(systemName: index == 0 ? "checkmark.circle.fill" : "xmark.circle.fill")
+                        .foregroundStyle(index == 0 ? accent : .orange)
+                } else {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(.white.opacity(0.3))
+                }
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(isSelected ? accent.opacity(0.12) : .white.opacity(0.045), in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(isSelected ? accent.opacity(0.5) : .white.opacity(0.06), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .disabled(hasAnswered)
     }
 
     private var learnContent: some View {

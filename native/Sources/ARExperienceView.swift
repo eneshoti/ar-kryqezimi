@@ -19,6 +19,7 @@ struct ARExperienceView: UIViewRepresentable {
         arView.automaticallyConfigureSession = false
         arView.environment.sceneUnderstanding.options.insert(.occlusion)
         arView.environment.sceneUnderstanding.options.insert(.receivesLighting)
+        arView.debugOptions.insert(.showSceneUnderstanding)
 
         let configuration = ARWorldTrackingConfiguration()
         configuration.planeDetection = [.horizontal, .vertical]

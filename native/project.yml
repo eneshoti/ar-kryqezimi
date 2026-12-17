@@ -12,7 +12,7 @@ targets:
     type: application
     platform: iOS
     sources:
-      - Sources
+      - path: Sources
     info:
       properties:
         NSCameraUsageDescription: "Kamera përdoret për të vendosur kryqëzimin virtual në ambientin real dhe për të njohur pengesat me LiDAR."

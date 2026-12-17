@@ -15,11 +15,15 @@ struct ARExperienceView: UIViewRepresentable {
     func makeUIView(context: Context) -> ARView {
         let arView = ARView(frame: .zero)
         context.coordinator.arView = arView
-
         arView.automaticallyConfigureSession = false
         arView.environment.sceneUnderstanding.options.insert(.occlusion)
         arView.environment.sceneUnderstanding.options.insert(.receivesLighting)
+
+        // Keep the wireframe visible in Debug builds for device QA.
+        // Release builds stay clean and do not expose diagnostic geometry.
+        #if DEBUG
         arView.debugOptions.insert(.showSceneUnderstanding)
+        #endif
 
         let configuration = ARWorldTrackingConfiguration()
         configuration.planeDetection = [.horizontal, .vertical]
@@ -36,8 +40,15 @@ struct ARExperienceView: UIViewRepresentable {
 
         if ARWorldTrackingConfiguration.supportsFrameSemantics(.smoothedSceneDepth) {
             configuration.frameSemantics.insert(.smoothedSceneDepth)
+            context.coordinator.hasSmoothedDepth = true
+        } else if ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) {
+            configuration.frameSemantics.insert(.sceneDepth)
+            context.coordinator.hasSmoothedDepth = false
+        } else {
+            context.coordinator.hasSmoothedDepth = false
         }
 
+        arView.session.delegate = context.coordinator
         arView.session.run(configuration, options: [.resetTracking, .removeExistingAnchors])
 
         let tap = UITapGestureRecognizer(
@@ -61,16 +72,20 @@ struct ARExperienceView: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ uiView: ARView, coordinator: Coordinator) {
+        uiView.session.delegate = nil
         uiView.session.pause()
     }
 
-    final class Coordinator: NSObject {
+    final class Coordinator: NSObject, ARSessionDelegate {
         weak var arView: ARView?
         var status: Binding<String>
         var isPlaced: Binding<Bool>
         var hasLiDARMesh = false
+        var hasSmoothedDepth = false
         var lastResetID = UUID()
         private var placedAnchor: AnchorEntity?
+        private var meshAnchorIDs = Set<UUID>()
+        private var lastDiagnosticsUpdate = Date.distantPast
 
         init(status: Binding<String>, isPlaced: Binding<Bool>) {
             self.status = status
@@ -78,10 +93,126 @@ struct ARExperienceView: UIViewRepresentable {
         }
 
         func updateStatusForCapabilities() {
+            guard hasLiDARMesh else {
+                status.wrappedValue = "AR bazik aktiv. Për occlusion me mesh nevojitet pajisje me LiDAR."
+                return
+            }
+
+            let depthText = hasSmoothedDepth ? "depth i filtruar" : "depth standard"
+            status.wrappedValue = "LiDAR u aktivizua · \(depthText). Lëviz telefonin ngadalë për skanim."
+        }
+
+        func session(_ session: ARSession, didAdd anchors: [ARAnchor]) {
+            for anchor in anchors {
+                if anchor is ARMeshAnchor {
+                    meshAnchorIDs.insert(anchor.identifier)
+                }
+            }
+            publishDiagnosticsIfNeeded(force: true)
+        }
+
+        func session(_ session: ARSession, didUpdate anchors: [ARAnchor]) {
+            let containsMesh = anchors.contains { $0 is ARMeshAnchor }
+            if containsMesh {
+                publishDiagnosticsIfNeeded(force: false)
+            }
+        }
+
+        func session(_ session: ARSession, didRemove anchors: [ARAnchor]) {
+            for anchor in anchors {
+                meshAnchorIDs.remove(anchor.identifier)
+            }
+            publishDiagnosticsIfNeeded(force: true)
+        }
+
+        func session(_ session: ARSession, didUpdate frame: ARFrame) {
+            let hasDepthFrame = frame.smoothedSceneDepth != nil || frame.sceneDepth != nil
+            let trackingDescription: String
+
+            switch frame.camera.trackingState {
+            case .normal:
+                trackingDescription = "tracking stabil"
+            case .notAvailable:
+                trackingDescription = "tracking jo i disponueshëm"
+            case .limited(let reason):
+                switch reason {
+                case .initializing:
+                    trackingDescription = "duke inicializuar"
+                case .excessiveMotion:
+                    trackingDescription = "lëviz telefonin më ngadalë"
+                case .insufficientFeatures:
+                    trackingDescription = "nevojitet më shumë dritë/detaje"
+                case .relocalizing:
+                    trackingDescription = "duke rikthyer pozicionin"
+                @unknown default:
+                    trackingDescription = "tracking i kufizuar"
+                }
+            }
+
+            let now = Date()
+            guard now.timeIntervalSince(lastDiagnosticsUpdate) >= 1.0 else { return }
+            lastDiagnosticsUpdate = now
+
+            let meshCount = meshAnchorIDs.count
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                let depthDescription = hasDepthFrame ? "depth OK" : "depth në pritje"
+                let meshDescription = self.hasLiDARMesh ? "mesh \(meshCount)" : "pa LiDAR mesh"
+                let placementDescription = self.isPlaced.wrappedValue
+                    ? "Kryqëzimi u vendos"
+                    : "Duke skanuar sipërfaqen"
+                self.status.wrappedValue = "\(placementDescription) · \(meshDescription) · \(depthDescription) · \(trackingDescription)"
+            }
+        }
+
+        func session(_ session: ARSession, didFailWithError error: Error) {
+            let message = "ARKit raportoi gabim: \(error.localizedDescription)"
+            DispatchQueue.main.async { [weak self] in
+                self?.status.wrappedValue = message
+                self?.isPlaced.wrappedValue = false
+            }
+        }
+
+        func sessionWasInterrupted(_ session: ARSession) {
+            DispatchQueue.main.async { [weak self] in
+                self?.status.wrappedValue = "Skanimi u ndërpre. Ktheje aplikacionin në pamje të kamerës për të vazhduar."
+            }
+        }
+
+        func sessionInterruptionEnded(_ session: ARSession) {
+            guard let arView else { return }
+            let configuration = ARWorldTrackingConfiguration()
+            configuration.planeDetection = [.horizontal, .vertical]
+
             if hasLiDARMesh {
-                status.wrappedValue = "LiDAR aktiv. Lëviz telefonin ngadalë dhe prek tavolinën për vendosje."
-            } else {
-                status.wrappedValue = "U aktivizua AR bazik. Ky pajisje nuk raporton mbështetje për LiDAR mesh."
+                configuration.sceneReconstruction = ARWorldTrackingConfiguration.supportsSceneReconstruction(.meshWithClassification)
+                    ? .meshWithClassification
+                    : .mesh
+            }
+
+            if ARWorldTrackingConfiguration.supportsFrameSemantics(.smoothedSceneDepth) {
+                configuration.frameSemantics.insert(.smoothedSceneDepth)
+            } else if ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) {
+                configuration.frameSemantics.insert(.sceneDepth)
+            }
+
+            arView.session.run(configuration, options: [.resetTracking, .removeExistingAnchors])
+            DispatchQueue.main.async { [weak self] in
+                self?.removePlacedScene()
+                self?.updateStatusForCapabilities()
+            }
+        }
+
+        private func publishDiagnosticsIfNeeded(force: Bool) {
+            let now = Date()
+            guard force || now.timeIntervalSince(lastDiagnosticsUpdate) >= 1.0 else { return }
+            lastDiagnosticsUpdate = now
+            let meshCount = meshAnchorIDs.count
+
+            DispatchQueue.main.async { [weak self] in
+                guard let self, !self.isPlaced.wrappedValue else { return }
+                let depthText = self.hasSmoothedDepth ? "depth aktiv" : "depth jo i disponueshëm"
+                self.status.wrappedValue = "LiDAR aktiv · \(meshCount) zona mesh · \(depthText)"
             }
         }
 
@@ -100,7 +231,7 @@ struct ARExperienceView: UIViewRepresentable {
             ).first
 
             guard let result else {
-                status.wrappedValue = "Nuk u gjet tavolina. Lëviz kamerën ngadalë, ndriço sipërfaqen dhe provo përsëri."
+                status.wrappedValue = "Nuk u gjet sipërfaqja. Lëviz kamerën ngadalë, përmirëso ndriçimin dhe provo përsëri."
                 return
             }
 
@@ -114,8 +245,8 @@ struct ARExperienceView: UIViewRepresentable {
             isPlaced.wrappedValue = true
 
             status.wrappedValue = hasLiDARMesh
-                ? "Kryqëzimi u vendos. Provo të kalosh dorën ose një objekt përpara makinës virtuale për të testuar occlusion."
-                : "Kryqëzimi u vendos. Occlusion e plotë kërkon pajisje me LiDAR."
+                ? "Kryqëzimi u vendos. LiDAR po kontrollon pengesat reale."
+                : "Kryqëzimi u vendos. Occlusion me mesh kërkon pajisje me LiDAR."
         }
 
         func removePlacedScene() {

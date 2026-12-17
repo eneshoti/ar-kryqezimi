@@ -16,7 +16,8 @@ struct ARExperienceView: UIViewRepresentable {
         let arView = ARView(frame: .zero)
         context.coordinator.arView = arView
         arView.automaticallyConfigureSession = false
-        arView.environment.sceneUnderstanding.options.insert(.occlusion)
+        // Diagnostic A/B build: disable mesh-based occlusion to isolate false mesh clipping.
+        // Re-enable only after comparing this build on the same iPhone and environment.
         arView.environment.sceneUnderstanding.options.insert(.receivesLighting)
 
         // Keep the wireframe visible in Debug builds for device QA.

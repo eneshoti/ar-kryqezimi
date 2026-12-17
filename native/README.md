@@ -11,14 +11,14 @@ This branch contains the native iPhone presentation prototype. The existing Thre
 - ARKit horizontal plane detection and tap-to-place tabletop intersection.
 - LiDAR scene reconstruction with `meshWithClassification` when supported.
 - Smoothed scene depth when supported.
-- RealityKit scene-understanding occlusion enabled.
+- RealityKit mesh occlusion intentionally disabled in the active seminar demo after false mesh clipping was observed on-device.
 - More detailed procedural road markings, zebra crossings and vehicle geometry.
 
 ## Important limitations
 
 - The sample question is a UI demonstration, not a final legal test question. Verify every traffic scenario and explanation against current Montenegrin traffic legislation before presenting it as legal guidance.
 - The vehicles are still procedural prototype models. Replace them with properly licensed, optimized USDZ assets for the final visual quality milestone.
-- LiDAR occlusion is configured in code but must be validated on the physical iPhone 17 Pro Max. Do not describe it as verified until a real object/hand occlusion test has passed.
+- The current seminar demo does not perform real-object occlusion. The isolated Metal depth diagnostic is an early experiment and is not yet integrated with the intersection.
 - The current progress and XP are in-memory demo state and reset when the app restarts.
 - This branch has not yet been confirmed by a successful Xcode/Codemagic build.
 
@@ -45,13 +45,32 @@ The repository-root `codemagic.yaml` defines an unsigned iOS compile workflow. I
 
 Check the current Codemagic account plan and build-minute allowance in the Codemagic dashboard before relying on free build capacity. Device installation/TestFlight distribution requires valid signing configuration.
 
-## Occlusion implementation
+## Occlusion status and Metal diagnostic
 
-- `ARWorldTrackingConfiguration.sceneReconstruction = .meshWithClassification` when supported.
-- `ARWorldTrackingConfiguration.frameSemantics.insert(.smoothedSceneDepth)` when supported.
-- `ARView.environment.sceneUnderstanding.options.insert(.occlusion)`.
+The active seminar-demo branch intentionally leaves RealityKit mesh occlusion disabled. On the physical iPhone, the reconstructed mesh caused parts of the virtual intersection to disappear even when no real object was in front of them. The no-mesh-occlusion build is the current stable fallback.
 
-RealityKit can use reconstructed real-world geometry to update depth so real objects in front of virtual objects hide the virtual pixels behind them. Results depend on lighting, surface texture, distance and object geometry; validate on-device.
+The separate `feature/metal-depth-diagnostic` branch adds:
+
+- `DepthDiagnosticView.swift`: a standalone ARSession + MTKView depth-map visualizer.
+- `ContentView.swift`: a home-screen entry labelled “Diagnostika LiDAR · Metal”.
+- `METAL_DEPTH_PLAN.md`: staged validation and acceptance criteria.
+
+The diagnostic requests `smoothedSceneDepth` when supported, otherwise `sceneDepth`, converts the depth map to an `.r32Float` Metal texture, and displays a grayscale distance visualization. It deliberately does not display the virtual intersection and does not claim to provide occlusion.
+
+Apple's ARKit documentation defines each depth-map value as a distance in meters and provides a confidence map. Apple's Metal point-cloud sample demonstrates converting ARKit depth buffers into Metal textures for GPU rendering:
+- https://developer.apple.com/documentation/arkit/ardepthdata
+- https://developer.apple.com/documentation/arkit/displaying-a-point-cloud-using-scene-depth
+
+## Next milestones
+
+1. Build the isolated Metal diagnostic with Codemagic and fix compiler errors.
+2. Test depth availability and stability on iPhone 17 Pro Max with a hand and a flat box.
+3. Validate orientation, image/depth alignment, confidence filtering and edge stability.
+4. Design and test a real-depth-versus-virtual-depth occlusion mask.
+5. Choose a safe rendering/compositing integration path before reconnecting the intersection.
+6. Keep the no-mesh-occlusion seminar demo as a fallback until the new path passes device QA.
+7. Replace procedural cars with optimized, correctly licensed USDZ models.
+8. Verify every traffic scenario against official Montenegrin law.
 
 ## Next milestones
 

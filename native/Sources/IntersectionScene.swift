@@ -101,9 +101,10 @@ enum IntersectionScene {
 
         for x: Float in [-0.056, 0.056] {
             for z: Float in [-0.061, 0.061] {
-                let wheel = ModelEntity(mesh: .generateCylinder(height: 0.018, radius: 0.018), materials: [tireMaterial])
+                let wheel = ModelEntity(mesh: .generateSphere(radius: 0.018), materials: [tireMaterial])
                 wheel.position = [x, 0.019, z]
-                wheel.orientation = simd_quatf(angle: .pi / 2, axis: [0, 0, 1])
+                // A slightly flattened sphere creates a rounded tire shape and works on iOS 17.
+                wheel.scale = [0.5, 1.0, 1.0]
                 car.addChild(wheel)
             }
         }

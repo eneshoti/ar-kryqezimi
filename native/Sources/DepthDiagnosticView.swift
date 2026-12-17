@@ -237,6 +237,10 @@ struct DepthDiagnosticView: UIViewRepresentable {
             encoder.setFragmentTexture(depthTexture, index: 0)
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             encoder.endEncoding()
+            // Keep the Core Video texture wrapper alive until the GPU has finished sampling it.
+            commandBuffer.addCompletedHandler { _ in
+                _ = cvTexture
+            }
             commandBuffer.present(drawable)
             commandBuffer.commit()
         }

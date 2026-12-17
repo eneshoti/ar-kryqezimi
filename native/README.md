@@ -72,13 +72,4 @@ Apple's ARKit documentation defines each depth-map value as a distance in meters
 7. Replace procedural cars with optimized, correctly licensed USDZ models.
 8. Verify every traffic scenario against official Montenegrin law.
 
-## Next milestones
-
-1. Run the unsigned build and fix all compiler errors.
-2. Test placement, tracking stability and hand/object occlusion on iPhone 17 Pro Max.
-3. Replace procedural cars with optimized, correctly licensed USDZ models.
-4. Add scenario-specific road signs, signal heads and vehicle movement.
-5. Port the traffic-priority logic only after checking it against official Montenegrin law.
-6. Persist learning progress and add the remaining scenario flow.
-
 Do not delete the existing web app until the native build has passed device QA.

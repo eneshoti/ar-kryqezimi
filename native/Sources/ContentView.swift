@@ -337,8 +337,14 @@ struct ContentView: View {
     private var depthDiagnosticExperience: some View {
         ZStack(alignment: .top) {
             Color.black.ignoresSafeArea()
-            DepthDiagnosticView(status: $depthDiagnosticStatus)
-                .ignoresSafeArea()
+            VStack {
+                Spacer(minLength: 0)
+                DepthDiagnosticView(status: $depthDiagnosticStatus)
+                    .aspectRatio(4.0 / 3.0, contentMode: .fit)
+                    .frame(maxWidth: .infinity)
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             VStack(spacing: 12) {
                 HStack {

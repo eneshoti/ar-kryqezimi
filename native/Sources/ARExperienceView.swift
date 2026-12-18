@@ -20,10 +20,10 @@ struct ARExperienceView: UIViewRepresentable {
         // The current device test showed false mesh intersections hiding virtual geometry.
         // Person segmentation remains enabled below; arbitrary-object occlusion is not
         // claimed until a stable depth-based implementation is added.
-        arView.environment.sceneUnderstanding.options.insert(.receivesLighting)
+        arView.environment.sceneUnderstanding.options.insert([.receivesLighting, .occlusion])
 
         let configuration = ARWorldTrackingConfiguration()
-        configuration.planeDetection = [.horizontal]
+        configuration.planeDetection = [.horizontal, .vertical]
 
         if ARWorldTrackingConfiguration.supportsSceneReconstruction(.meshWithClassification) {
             configuration.sceneReconstruction = .meshWithClassification
@@ -230,7 +230,7 @@ struct ARExperienceView: UIViewRepresentable {
         func sessionInterruptionEnded(_ session: ARSession) {
             guard let arView else { return }
             let configuration = ARWorldTrackingConfiguration()
-            configuration.planeDetection = [.horizontal]
+            configuration.planeDetection = [.horizontal, .vertical]
 
             if hasLiDARMesh {
                 configuration.sceneReconstruction = ARWorldTrackingConfiguration.supportsSceneReconstruction(.meshWithClassification)
@@ -282,7 +282,7 @@ struct ARExperienceView: UIViewRepresentable {
 
             let point = recognizer.location(in: arView)
 
-            let result = arView.raycast(
+            let horizontalResult = arView.raycast(
                 from: point,
                 allowing: .existingPlaneGeometry,
                 alignment: .horizontal
@@ -292,8 +292,41 @@ struct ARExperienceView: UIViewRepresentable {
                 alignment: .horizontal
             ).first
 
-            guard let result else {
-                status.wrappedValue = "Nuk u gjet sipërfaqja. Lëviz kamerën ngadalë, përmirëso ndriçimin dhe provo përsëri."
+            // Reject taps where a detected vertical plane (typically a wall) is
+            // clearly closer than the horizontal placement surface behind it.
+            let verticalResult = arView.raycast(
+                from: point,
+                allowing: .existingPlaneGeometry,
+                alignment: .vertical
+            ).first
+
+            if let horizontalResult, let verticalResult,
+               let frame = arView.session.currentFrame {
+                let cameraPosition = SIMD3<Float>(
+                    frame.camera.transform.columns.3.x,
+                    frame.camera.transform.columns.3.y,
+                    frame.camera.transform.columns.3.z
+                )
+                let horizontalPosition = SIMD3<Float>(
+                    horizontalResult.worldTransform.columns.3.x,
+                    horizontalResult.worldTransform.columns.3.y,
+                    horizontalResult.worldTransform.columns.3.z
+                )
+                let verticalPosition = SIMD3<Float>(
+                    verticalResult.worldTransform.columns.3.x,
+                    verticalResult.worldTransform.columns.3.y,
+                    verticalResult.worldTransform.columns.3.z
+                )
+                let horizontalDistance = simd_distance(cameraPosition, horizontalPosition)
+                let verticalDistance = simd_distance(cameraPosition, verticalPosition)
+                if verticalDistance + 0.04 < horizontalDistance {
+                    status.wrappedValue = "Përballë ka mur ose sipërfaqe vertikale. Vendose kryqëzimin në dysheme ose tavolinë."
+                    return
+                }
+            }
+
+            guard let result = horizontalResult else {
+                status.wrappedValue = "Nuk u gjet sipërfaqja horizontale. Vendose kamerën drejt dyshemesë ose tavolinës."
                 return
             }
 

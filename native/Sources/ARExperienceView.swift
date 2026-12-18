@@ -107,7 +107,7 @@ struct ARExperienceView: UIViewRepresentable {
         uiView.session.pause()
     }
 
-    final class Coordinator: NSObject, ARSessionDelegate {
+    final class Coordinator: NSObject, ARSessionDelegate, UIGestureRecognizerDelegate {
         weak var arView: ARView?
         var status: Binding<String>
         var isPlaced: Binding<Bool>

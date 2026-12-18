@@ -16,9 +16,9 @@ struct ARExperienceView: UIViewRepresentable {
         let arView = ARView(frame: .zero)
         context.coordinator.arView = arView
         arView.automaticallyConfigureSession = false
-        // Diagnostic A/B build: disable mesh-based occlusion to isolate false mesh clipping.
-        // Re-enable only after comparing this build on the same iPhone and environment.
-        arView.environment.sceneUnderstanding.options.insert(.receivesLighting)
+        // Enable LiDAR mesh occlusion so real-world geometry can hide virtual content.
+        // People occlusion is additionally enabled through ARFrame semantics below.
+        arView.environment.sceneUnderstanding.options.insert([.receivesLighting, .occlusion])
 
         // Keep the wireframe visible in Debug builds for device QA.
         // Release builds stay clean and do not expose diagnostic geometry.
@@ -114,12 +114,13 @@ struct ARExperienceView: UIViewRepresentable {
 
         func updateStatusForCapabilities() {
             guard hasLiDARMesh else {
-                status.wrappedValue = "AR aktiv · skanim i sipërfaqes · occlusion e dorës nuk është implementuar ende."
+                status.wrappedValue = "AR aktiv · pa LiDAR mesh; occlusion e përgjithshme kërkon pajisje me LiDAR."
                 return
             }
 
             let depthText = hasSmoothedDepth ? "depth i filtruar" : "depth standard"
-            status.wrappedValue = "LiDAR u aktivizua · \(depthText). Lëviz telefonin ngadalë për skanim."
+            let peopleText = hasPersonSegmentation ? "people occlusion aktiv" : "people occlusion jo i disponueshëm"
+            status.wrappedValue = "LiDAR mesh occlusion aktiv · \(peopleText) · \(depthText). Lëviz telefonin ngadalë për skanim."
         }
 
         func session(_ session: ARSession, didAdd anchors: [ARAnchor]) {
@@ -202,7 +203,7 @@ struct ARExperienceView: UIViewRepresentable {
         func sessionInterruptionEnded(_ session: ARSession) {
             guard let arView else { return }
             let configuration = ARWorldTrackingConfiguration()
-            configuration.planeDetection = [.horizontal, .vertical]
+            configuration.planeDetection = [.horizontal]
 
             if hasLiDARMesh {
                 configuration.sceneReconstruction = ARWorldTrackingConfiguration.supportsSceneReconstruction(.meshWithClassification)
@@ -210,11 +211,13 @@ struct ARExperienceView: UIViewRepresentable {
                     : .mesh
             }
 
-                if ARWorldTrackingConfiguration.supportsFrameSemantics(.personSegmentationWithDepth) {
+            if hasPersonSegmentation,
+               ARWorldTrackingConfiguration.supportsFrameSemantics(.personSegmentationWithDepth) {
                 configuration.frameSemantics.insert(.personSegmentationWithDepth)
             }
 
-        if ARWorldTrackingConfiguration.supportsFrameSemantics(.smoothedSceneDepth) {
+            if hasSmoothedDepth,
+               ARWorldTrackingConfiguration.supportsFrameSemantics(.smoothedSceneDepth) {
                 configuration.frameSemantics.insert(.smoothedSceneDepth)
             } else if ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) {
                 configuration.frameSemantics.insert(.sceneDepth)

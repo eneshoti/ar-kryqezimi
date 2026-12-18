@@ -11,6 +11,8 @@ struct ContentView: View {
     @State private var selectedAnswer: Int?
     @State private var hasAnswered = false
     @AppStorage("arKryqezimi.homeXP") private var score = 0
+    @AppStorage("arKryqezimi.completedScenarioIDs") private var completedIDs = ""
+    @AppStorage("arKryqezimi.totalCorrectAnswers") private var totalCorrectAnswers = 0
 
     private let ink = Color(red: 0.055, green: 0.09, blue: 0.15)
     private let accent = Color(red: 0.23, green: 0.82, blue: 0.66)
@@ -188,11 +190,31 @@ struct ContentView: View {
             }
             .buttonStyle(.plain)
 
-            quizCard
-
-            sectionHeading("Vazhdo mësimin", trailing: "SHIKO TË GJITHA")
-            lessonCard(number: "01", title: "Kryqëzimi pa sinjalizim", subtitle: "Rregulli i përparësisë nga e djathta", tag: "BAZAT", progress: 0.35)
-            lessonCard(number: "02", title: "Rruga kryesore", subtitle: "Shenjat dhe dhënia e përparësisë", tag: "NIVELI 1", progress: 0)
+            Button {
+                selectedTab = .learn
+            } label: {
+                HStack(spacing: 14) {
+                    Image(systemName: "book.closed.fill")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(accent)
+                        .frame(width: 44, height: 44)
+                        .background(accent.opacity(0.13), in: RoundedRectangle(cornerRadius: 13))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Vazhdo mësimin")
+                            .font(.system(size: 15, weight: .bold))
+                        Text("5 skenarë interaktivë · progres i ruajtur")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.white.opacity(0.55))
+                    }
+                    Spacer()
+                    Image(systemName: "arrow.right")
+                        .foregroundStyle(accent)
+                }
+                .padding(15)
+                .background(.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 17))
+                .overlay(RoundedRectangle(cornerRadius: 17).stroke(accent.opacity(0.2), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
         }
     }
 
@@ -300,6 +322,10 @@ struct ContentView: View {
         }
     }
 
+    private var completedScenarioCount: Int {
+        Set(completedIDs.split(separator: ",").compactMap { Int($0) }).count
+    }
+
     private var progressContent: some View {
         VStack(alignment: .leading, spacing: 20) {
             pageTitle("Progresi yt", subtitle: "Përcille përgatitjen dhe rezultatet e tua.")
@@ -317,14 +343,14 @@ struct ContentView: View {
                 .padding(30)
             }
             .frame(height: 160)
-            sectionHeading("Përmbledhja", trailing: "DEMO")
+            sectionHeading("Përmbledhja", trailing: "E RUAJTUR")
             HStack {
-                summaryMetric("0", "Skenarë të përfunduar")
-                summaryMetric("\(score > 0 ? 1 : 0)", "Përgjigje të sakta")
+                summaryMetric("\(completedScenarioCount)/5", "Skenarë të provuar")
+                summaryMetric("\(totalCorrectAnswers)", "Përgjigje të sakta")
             }
             .padding(18)
             .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 18))
-            Text("Progresi në këtë version demonstrues ruhet vetëm gjatë sesionit aktual.")
+            Text("Pikët dhe rezultatet ruhen lokalisht në këtë pajisje dhe mbeten edhe pasi ta mbyllësh aplikacionin.")
                 .font(.system(size: 12))
                 .foregroundStyle(.white.opacity(0.45))
         }

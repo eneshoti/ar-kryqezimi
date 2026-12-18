@@ -16,10 +16,10 @@ struct ARExperienceView: UIViewRepresentable {
         let arView = ARView(frame: .zero)
         context.coordinator.arView = arView
         arView.automaticallyConfigureSession = false
-        // Keep environment lighting, but disable RealityKit's LiDAR mesh occlusion.
-        // The current device test showed false mesh intersections hiding virtual geometry.
-        // Person segmentation remains enabled below; arbitrary-object occlusion is not
-        // claimed until a stable depth-based implementation is added.
+        // Enable RealityKit's ARKit scene-mesh occlusion for real-world geometry.
+        // This is a first LiDAR occlusion pass; thin or poorly reconstructed surfaces
+        // can still be missed, and device testing is required for false-occlusion checks.
+        // Person segmentation remains enabled for hands and people.
         arView.environment.sceneUnderstanding.options.insert([.receivesLighting, .occlusion])
 
         let configuration = ARWorldTrackingConfiguration()

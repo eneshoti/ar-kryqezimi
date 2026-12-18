@@ -19,6 +19,10 @@ targets:
     sources:
       - path: Sources
 
+    # Converted USDZ assets are copied into the app bundle.
+    resources:
+      - path: Resources
+
     info:
       path: Info.plist
 

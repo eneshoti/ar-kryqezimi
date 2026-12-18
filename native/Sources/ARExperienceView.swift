@@ -27,7 +27,7 @@ struct ARExperienceView: UIViewRepresentable {
         #endif
 
         let configuration = ARWorldTrackingConfiguration()
-        configuration.planeDetection = [.horizontal, .vertical]
+        configuration.planeDetection = [.horizontal]
 
         if ARWorldTrackingConfiguration.supportsSceneReconstruction(.meshWithClassification) {
             configuration.sceneReconstruction = .meshWithClassification
@@ -56,6 +56,8 @@ struct ARExperienceView: UIViewRepresentable {
             target: context.coordinator,
             action: #selector(Coordinator.handleTap(_:))
         )
+        tap.numberOfTouchesRequired = 1
+        tap.numberOfTapsRequired = 1
         arView.addGestureRecognizer(tap)
 
         // Two-finger pinch scales the placed intersection without moving the AR camera.
@@ -106,7 +108,7 @@ struct ARExperienceView: UIViewRepresentable {
 
         func updateStatusForCapabilities() {
             guard hasLiDARMesh else {
-                status.wrappedValue = "AR bazik aktiv. Për occlusion me mesh nevojitet pajisje me LiDAR."
+                status.wrappedValue = "AR aktiv · skanim i sipërfaqes · occlusion e dorës nuk është implementuar ende."
                 return
             }
 
@@ -208,10 +210,11 @@ struct ARExperienceView: UIViewRepresentable {
                 configuration.frameSemantics.insert(.sceneDepth)
             }
 
-            arView.session.run(configuration, options: [.resetTracking, .removeExistingAnchors])
+            // Resume without resetting the world origin or deleting anchors.
+            // This gives ARKit a chance to preserve/relocalize the existing placement.
+            arView.session.run(configuration, options: [])
             DispatchQueue.main.async { [weak self] in
-                self?.removePlacedScene()
-                self?.updateStatusForCapabilities()
+                self?.status.wrappedValue = "AR po rikthen tracking-un. Mbaje telefonin të palëvizshëm për pak çaste."
             }
         }
 
@@ -230,6 +233,13 @@ struct ARExperienceView: UIViewRepresentable {
 
         @objc func handleTap(_ recognizer: UITapGestureRecognizer) {
             guard let arView else { return }
+
+            guard let frame = arView.session.currentFrame,
+                  case .normal = frame.camera.trackingState else {
+                status.wrappedValue = "Tracking ende nuk është stabil. Lëviz ngadalë dhe provo kur kamera të stabilizohet."
+                return
+            }
+
             let point = recognizer.location(in: arView)
 
             let result = arView.raycast(
@@ -258,8 +268,8 @@ struct ARExperienceView: UIViewRepresentable {
             isPlaced.wrappedValue = true
 
             status.wrappedValue = hasLiDARMesh
-                ? "Kryqëzimi u vendos. LiDAR po kontrollon pengesat reale."
-                : "Kryqëzimi u vendos. Occlusion me mesh kërkon pajisje me LiDAR."
+                ? "Kryqëzimi u vendos në sipërfaqe. Kontrollo stabilitetin duke lëvizur ngadalë telefonin."
+                : "Kryqëzimi u vendos. Kontrollo stabilitetin duke lëvizur ngadalë telefonin."
         }
 
         @objc func handlePinch(_ recognizer: UIPinchGestureRecognizer) {

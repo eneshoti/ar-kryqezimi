@@ -107,7 +107,7 @@ struct DepthDiagnosticView: UIViewRepresentable {
                 texture2d<float, access::sample> depthTexture [[texture(0)]]
             ) {
                 constexpr sampler s(address::clamp_to_edge, filter::nearest);
-                float2 rotatedUV = float2(in.uv.y, in.uv.x); // Rotate 90 degrees and correct the horizontal mirror for portrait display.
+                float2 rotatedUV = float2(1.0 - in.uv.y, 1.0 - in.uv.x); // Keep the portrait rotation and correct the 180-degree inversion on both axes.
                 float depthMeters = depthTexture.sample(s, rotatedUV).r;
                 if (!isfinite(depthMeters) || depthMeters <= 0.05 || depthMeters > 8.0) {
                     return half4(0.04, 0.06, 0.08, 1.0);

@@ -88,6 +88,7 @@ struct ARExperienceView: UIViewRepresentable {
         arView.addGestureRecognizer(pan)
 
         tap.delegate = context.coordinator
+        tap.require(toFail: pan)
         context.coordinator.updateStatusForCapabilities()
         return arView
     }
@@ -117,7 +118,8 @@ struct ARExperienceView: UIViewRepresentable {
         var lastResetID = UUID()
         private var placedAnchor: AnchorEntity?
         private var placedScene: Entity?
-        private var pinchStartScale: Float = 1.0
+        private var pinchStartScale: Float = 0.65
+        private var isDraggingPlacedScene = false
         private var rotationStartOrientation = simd_quatf(angle: 0, axis: [0, 1, 0])
         private let minimumSceneScale: Float = 0.45
         private let maximumSceneScale: Float = 2.5
@@ -303,6 +305,8 @@ struct ARExperienceView: UIViewRepresentable {
             arView.scene.addAnchor(anchor)
             placedAnchor = anchor
             placedScene = intersection
+            intersection.scale = SIMD3<Float>(repeating: 0.65)
+            pinchStartScale = 0.65
             isPlaced.wrappedValue = true
 
             status.wrappedValue = hasLiDARMesh
@@ -348,10 +352,28 @@ struct ARExperienceView: UIViewRepresentable {
         }
 
         @objc func handlePan(_ recognizer: UIPanGestureRecognizer) {
-            guard let arView, placedAnchor != nil else { return }
+            guard let arView, let placedAnchor, let placedScene else { return }
 
             switch recognizer.state {
+            case .began:
+                // Drag only when the user's finger starts on the virtual intersection.
+                // This prevents ordinary camera exploration from being interpreted as object movement.
+                let point = recognizer.location(in: arView)
+                let hits = arView.hitTest(point)
+                isDraggingPlacedScene = hits.contains { hit in
+                    var entity: Entity? = hit.entity
+                    while let current = entity {
+                        if current === placedScene { return true }
+                        entity = current.parent
+                    }
+                    return false
+                }
+                if isDraggingPlacedScene {
+                    status.wrappedValue = "Kryqëzimi u kap. Tërhiqe në sipërfaqen e re."
+                }
+
             case .changed:
+                guard isDraggingPlacedScene else { return }
                 let point = recognizer.location(in: arView)
                 let result = arView.raycast(
                     from: point,
@@ -364,10 +386,16 @@ struct ARExperienceView: UIViewRepresentable {
                 ).first
 
                 guard let result else { return }
-                placedAnchor?.transform = Transform(matrix: result.worldTransform)
+                // Move the existing world anchor; do not recreate it or parent it to the camera.
+                placedAnchor.transform = Transform(matrix: result.worldTransform)
                 status.wrappedValue = "Duke zhvendosur kryqëzimin në sipërfaqe."
-            case .ended:
-                status.wrappedValue = "Kryqëzimi u zhvendos dhe mbetet i ankoruar."
+
+            case .ended, .cancelled, .failed:
+                if isDraggingPlacedScene {
+                    status.wrappedValue = "Kryqëzimi u zhvendos dhe mbetet i ankoruar në botën reale."
+                }
+                isDraggingPlacedScene = false
+
             default:
                 break
             }

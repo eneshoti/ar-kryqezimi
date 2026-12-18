@@ -10,7 +10,7 @@ struct ContentView: View {
     @State private var resetID = UUID()
     @State private var selectedAnswer: Int?
     @State private var hasAnswered = false
-    @State private var score = 0
+    @AppStorage("arKryqezimi.homeXP") private var score = 0
 
     private let ink = Color(red: 0.055, green: 0.09, blue: 0.15)
     private let accent = Color(red: 0.23, green: 0.82, blue: 0.66)

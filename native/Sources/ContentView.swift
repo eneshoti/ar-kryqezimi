@@ -159,7 +159,7 @@ struct ContentView: View {
             .buttonStyle(.plain)
 
             HStack(spacing: 10) {
-                statCard(value: "04", label: "Skenarë", icon: "signpost.right.fill")
+                statCard(value: "05", label: "Skenarë", icon: "signpost.right.fill")
                 statCard(value: "AR", label: "3D interaktiv", icon: "arkit")
                 statCard(value: "\(score)", label: "Pikë", icon: "trophy.fill")
             }
@@ -286,11 +286,7 @@ struct ContentView: View {
 
     private var learnContent: some View {
         VStack(alignment: .leading, spacing: 18) {
-            pageTitle("Qendra e mësimit", subtitle: "Katër situata të rëndësishme për praktikën e vozitjes.")
-            lessonCard(number: "01", title: "Kryqëzimi pa sinjalizim", subtitle: "Përparësia dhe vëzhgimi i rrugës", tag: "BAZAT", progress: 0.35)
-            lessonCard(number: "02", title: "Rruga kryesore", subtitle: "Shenja e përparësisë dhe rruga dytësore", tag: "NIVELI 1", progress: 0)
-            lessonCard(number: "03", title: "Shenja STOP", subtitle: "Ndalimi dhe kontrolli i kryqëzimit", tag: "NIVELI 1", progress: 0)
-            lessonCard(number: "04", title: "Semaforët", subtitle: "Sinjalet dhe kthimi në kryqëzim", tag: "NIVELI 2", progress: 0)
+            LearningCenterView()
             Button {
                 isARActive = true
             } label: {

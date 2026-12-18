@@ -101,6 +101,8 @@ struct ARExperienceView: UIViewRepresentable {
         private let minimumSceneScale: Float = 0.45
         private let maximumSceneScale: Float = 2.5
         private var meshAnchorIDs = Set<UUID>()
+        // Shared depth snapshot for the upcoming GPU occlusion pass.
+        private let depthFrameStore = RealWorldDepthFrameStore()
         private var lastDiagnosticsUpdate = Date.distantPast
 
         init(status: Binding<String>, isPlaced: Binding<Bool>) {
@@ -144,6 +146,11 @@ struct ARExperienceView: UIViewRepresentable {
 
         func session(_ session: ARSession, didUpdate frame: ARFrame) {
             let hasDepthFrame = frame.smoothedSceneDepth != nil || frame.sceneDepth != nil
+            if hasDepthFrame {
+                depthFrameStore.update(from: frame)
+            } else {
+                depthFrameStore.clear()
+            }
             let trackingDescription: String
 
             switch frame.camera.trackingState {
@@ -191,6 +198,7 @@ struct ARExperienceView: UIViewRepresentable {
         }
 
         func sessionWasInterrupted(_ session: ARSession) {
+            depthFrameStore.clear()
             DispatchQueue.main.async { [weak self] in
                 self?.status.wrappedValue = "Skanimi u ndërpre. Ktheje aplikacionin në pamje të kamerës për të vazhduar."
             }

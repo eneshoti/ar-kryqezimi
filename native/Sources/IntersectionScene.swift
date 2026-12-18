@@ -131,7 +131,7 @@ enum IntersectionScene {
     }
 
     private static func addTree(to root: Entity, at position: SIMD3<Float>) {
-        let trunk = ModelEntity(mesh: .generateCylinder(height: 0.075, radius: 0.009),
+        let trunk = ModelEntity(mesh: .generateBox(size: [0.018, 0.075, 0.018]),
                                 materials: [SimpleMaterial(color: UIColor(red: 0.34, green: 0.21, blue: 0.12, alpha: 1), isMetallic: false)])
         trunk.position = position + SIMD3<Float>(0, 0.037, 0)
         root.addChild(trunk)
@@ -143,7 +143,7 @@ enum IntersectionScene {
 
     private static func addTrafficLight(to root: Entity, position: SIMD3<Float>, rotation: Float) {
         let poleMaterial = SimpleMaterial(color: UIColor(white: 0.22, alpha: 1), isMetallic: true)
-        let pole = ModelEntity(mesh: .generateCylinder(height: 0.115, radius: 0.004), materials: [poleMaterial])
+        let pole = ModelEntity(mesh: .generateBox(size: [0.008, 0.115, 0.008]), materials: [poleMaterial])
         pole.position = position + SIMD3<Float>(0, 0.058, 0)
         root.addChild(pole)
 
@@ -168,7 +168,7 @@ enum IntersectionScene {
     }
 
     private static func addStopSign(to root: Entity, position: SIMD3<Float>, rotation: Float) {
-        let pole = ModelEntity(mesh: .generateCylinder(height: 0.095, radius: 0.0035),
+        let pole = ModelEntity(mesh: .generateBox(size: [0.007, 0.095, 0.007]),
                                materials: [SimpleMaterial(color: UIColor(white: 0.25, alpha: 1), isMetallic: true)])
         pole.position = position + SIMD3<Float>(0, 0.048, 0)
         root.addChild(pole)

@@ -39,6 +39,11 @@ struct ARExperienceView: UIViewRepresentable {
             context.coordinator.hasLiDARMesh = false
         }
 
+        if ARWorldTrackingConfiguration.supportsFrameSemantics(.personSegmentationWithDepth) {
+            configuration.frameSemantics.insert(.personSegmentationWithDepth)
+            context.coordinator.hasPersonSegmentation = true
+        }
+
         if ARWorldTrackingConfiguration.supportsFrameSemantics(.smoothedSceneDepth) {
             configuration.frameSemantics.insert(.smoothedSceneDepth)
             context.coordinator.hasSmoothedDepth = true
@@ -92,6 +97,7 @@ struct ARExperienceView: UIViewRepresentable {
         var isPlaced: Binding<Bool>
         var hasLiDARMesh = false
         var hasSmoothedDepth = false
+        var hasPersonSegmentation = false
         var lastResetID = UUID()
         private var placedAnchor: AnchorEntity?
         private var placedScene: Entity?
@@ -204,7 +210,11 @@ struct ARExperienceView: UIViewRepresentable {
                     : .mesh
             }
 
-            if ARWorldTrackingConfiguration.supportsFrameSemantics(.smoothedSceneDepth) {
+                if ARWorldTrackingConfiguration.supportsFrameSemantics(.personSegmentationWithDepth) {
+                configuration.frameSemantics.insert(.personSegmentationWithDepth)
+            }
+
+        if ARWorldTrackingConfiguration.supportsFrameSemantics(.smoothedSceneDepth) {
                 configuration.frameSemantics.insert(.smoothedSceneDepth)
             } else if ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) {
                 configuration.frameSemantics.insert(.sceneDepth)

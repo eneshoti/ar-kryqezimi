@@ -117,7 +117,7 @@ enum IntersectionScene {
         addBox(to: building, name: "Facade", size: size, position: [0, size.y / 2, 0], color: wall)
         addBox(to: building, name: "Roof", size: [size.x + 0.012, 0.012, size.z + 0.012],
                position: [0, size.y + 0.006, 0], color: UIColor(red: 0.27, green: 0.29, blue: 0.31, alpha: 1))
-        building.position = position
+        building.position = SIMD3<Float>(position.x, 0.012, position.z)
         root.addChild(building)
     }
 
@@ -176,11 +176,11 @@ enum IntersectionScene {
         let sign = Entity()
         sign.position = position + SIMD3<Float>(0, 0.105, 0)
         sign.orientation = simd_quatf(angle: rotation, axis: [0, 1, 0])
-        let red = ModelEntity(mesh: .generateCylinder(height: 0.006, radius: 0.026),
+        let red = ModelEntity(mesh: .generateBox(size: [0.052, 0.052, 0.006]),
                               materials: [SimpleMaterial(color: UIColor(red: 0.86, green: 0.035, blue: 0.035, alpha: 1), isMetallic: false)])
         red.position.z = -0.002
         sign.addChild(red)
-        let inset = ModelEntity(mesh: .generateCylinder(height: 0.007, radius: 0.020),
+        let inset = ModelEntity(mesh: .generateBox(size: [0.040, 0.040, 0.003]),
                                 materials: [SimpleMaterial(color: UIColor(white: 0.96, alpha: 1), isMetallic: false)])
         inset.position.z = -0.006
         sign.addChild(inset)

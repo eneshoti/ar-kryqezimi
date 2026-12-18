@@ -88,6 +88,7 @@ enum IntersectionScene {
         redCar.position = [-0.315, 0.014, -0.075]
         redCar.orientation = simd_quatf(angle: .pi / 2, axis: [0, 1, 0])
         root.addChild(redCar)
+        ModelAssetLoader.loadKiri(into: redCar)
 
         let blueCar = makeCar(color: UIColor(red: 0.10, green: 0.34, blue: 0.78, alpha: 1))
         blueCar.position = [0.315, 0.014, 0.075]

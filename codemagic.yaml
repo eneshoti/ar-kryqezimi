@@ -26,17 +26,32 @@ workflows:
             -scheme ARKryqezimiNative \
             -configuration Debug \
             -destination 'generic/platform=iOS' \
+            -derivedDataPath DerivedData \
             CODE_SIGNING_ALLOWED=NO \
             build
 
+      - name: Verify kiri USDZ in built app
+        script: |
+          APP_PATH="native/DerivedData/Build/Products/Debug-iphoneos/ARKryqezimiNative.app"
+
+          if [ ! -d "$APP_PATH" ]; then
+            echo "ERROR: Built app not found; cannot verify kiri.usdz."
+            exit 1
+          fi
+
+          MODEL_PATH="$APP_PATH/Models/kiri.usdz"
+          if [ ! -s "$MODEL_PATH" ]; then
+            echo "ERROR: Expected bundled model is missing or empty: $MODEL_PATH"
+            exit 1
+          fi
+
+          echo "SUCCESS: Found bundled model at $MODEL_PATH"
+
       - name: Verify camera permission in built app
         script: |
-          APP_PATH=$(find "$HOME/Library/Developer/Xcode/DerivedData" \
-            -type d \
-            -path "*/Build/Products/Debug-iphoneos/ARKryqezimiNative.app" \
-            -print -quit)
+          APP_PATH="native/DerivedData/Build/Products/Debug-iphoneos/ARKryqezimiNative.app"
 
-          if [ -z "$APP_PATH" ]; then
+          if [ ! -d "$APP_PATH" ]; then
             echo "ERROR: Built app not found."
             exit 1
           fi
@@ -53,5 +68,4 @@ workflows:
 
     artifacts:
       - native/DerivedData/Build/Products/Debug-iphoneos/*.app
-      - $HOME/Library/Developer/Xcode/DerivedData/**/Build/Products/Debug-iphoneos/*.app
       - /tmp/xcodebuild_logs/*.log

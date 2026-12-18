@@ -18,10 +18,12 @@ targets:
 
     sources:
       - path: Sources
-
-    # Converted USDZ assets are copied into the app bundle.
-    resources:
-      - path: Resources
+      # Copy only the first-phase asset while preserving Bundle.main/Models/kiri.usdz.
+      - path: Resources/Models/kiri.usdz
+        buildPhase:
+          copyFiles:
+            destination: resources
+            subpath: Models
 
     info:
       path: Info.plist

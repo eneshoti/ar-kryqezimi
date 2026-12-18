@@ -27,7 +27,7 @@ private enum TrafficScenarioCatalog {
             correct: 1, explanation: "Drejtuesi që kthehet majtas duhet t'i japë përparësi automjetit që vjen nga drejtimi i kundërt dhe vazhdon drejt ose kthehet djathtas."
         ),
         TrafficScenario(
-            id: 3, title: "Rruga kryesore dhe STOP", subtitle: "Hyrja nga rruga dytësore", symbol: " octagon",
+            id: 3, title: "Rruga kryesore dhe STOP", subtitle: "Hyrja nga rruga dytësore", symbol: "stop.circle.fill",
             article: "Neni 40", question: "Po hyn në rrugën me përparësi nga një rrugë dytësore e shënuar me STOP. Çfarë duhet të bësh?",
             answers: ["Të ndalem dhe t'u jap përparësi mjeteve në rrugën me përparësi", "Të kaloj nëse nuk shoh polici", "Të jap përparësi vetëm mjeteve nga e majta"],
             correct: 0, explanation: "Automjeti që hyn në rrugë me përparësi duhet t'u japë përparësi mjeteve që lëvizin në atë rrugë. Shenja STOP kërkon ndalim dhe kontroll para vazhdimit."

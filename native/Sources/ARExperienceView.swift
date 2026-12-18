@@ -16,15 +16,11 @@ struct ARExperienceView: UIViewRepresentable {
         let arView = ARView(frame: .zero)
         context.coordinator.arView = arView
         arView.automaticallyConfigureSession = false
-        // Enable LiDAR mesh occlusion so real-world geometry can hide virtual content.
-        // People occlusion is additionally enabled through ARFrame semantics below.
-        arView.environment.sceneUnderstanding.options.insert([.receivesLighting, .occlusion])
-
-        // Keep the wireframe visible in Debug builds for device QA.
-        // Release builds stay clean and do not expose diagnostic geometry.
-        #if DEBUG
-        arView.debugOptions.insert(.showSceneUnderstanding)
-        #endif
+        // Keep environment lighting, but disable RealityKit's LiDAR mesh occlusion.
+        // The current device test showed false mesh intersections hiding virtual geometry.
+        // Person segmentation remains enabled below; arbitrary-object occlusion is not
+        // claimed until a stable depth-based implementation is added.
+        arView.environment.sceneUnderstanding.options.insert(.receivesLighting)
 
         let configuration = ARWorldTrackingConfiguration()
         configuration.planeDetection = [.horizontal]
@@ -119,8 +115,8 @@ struct ARExperienceView: UIViewRepresentable {
             }
 
             let depthText = hasSmoothedDepth ? "depth i filtruar" : "depth standard"
-            let peopleText = hasPersonSegmentation ? "people occlusion aktiv" : "people occlusion jo i disponueshëm"
-            status.wrappedValue = "LiDAR mesh occlusion aktiv · \(peopleText) · \(depthText). Lëviz telefonin ngadalë për skanim."
+            let peopleText = hasPersonSegmentation ? "person occlusion aktiv" : "person occlusion jo i disponueshëm"
+            status.wrappedValue = "Mesh occlusion çaktivizuar për stabilitet · \(peopleText) · \(depthText)."
         }
 
         func session(_ session: ARSession, didAdd anchors: [ARAnchor]) {
@@ -178,7 +174,7 @@ struct ARExperienceView: UIViewRepresentable {
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 let depthDescription = hasDepthFrame ? "depth OK" : "depth në pritje"
-                let meshDescription = self.hasLiDARMesh ? "mesh \(meshCount)" : "pa LiDAR mesh"
+                let meshDescription = self.hasLiDARMesh ? "LiDAR mesh për skanim (pa occlusion)" : "pa LiDAR mesh"
                 let placementDescription = self.isPlaced.wrappedValue
                     ? "Kryqëzimi u vendos"
                     : "Duke skanuar sipërfaqen"
@@ -240,7 +236,7 @@ struct ARExperienceView: UIViewRepresentable {
             DispatchQueue.main.async { [weak self] in
                 guard let self, !self.isPlaced.wrappedValue else { return }
                 let depthText = self.hasSmoothedDepth ? "depth aktiv" : "depth jo i disponueshëm"
-                self.status.wrappedValue = "LiDAR aktiv · \(meshCount) zona mesh · \(depthText)"
+                self.status.wrappedValue = "LiDAR aktiv · \(meshCount) zona mesh (pa occlusion) · \(depthText)"
             }
         }
 

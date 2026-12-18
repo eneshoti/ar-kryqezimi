@@ -1,4 +1,6 @@
 import ARKit
+import CoreGraphics
+import Foundation
 import CoreVideo
 import simd
 

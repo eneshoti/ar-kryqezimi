@@ -50,6 +50,8 @@ private enum TrafficScenarioCatalog {
 struct LearningCenterView: View {
     @AppStorage("arKryqezimi.completedScenarioIDs") private var completedIDs = ""
     @AppStorage("arKryqezimi.totalCorrectAnswers") private var totalCorrectAnswers = 0
+    @AppStorage("arKryqezimi.homeXP") private var totalXP = 0
+    @AppStorage("arKryqezimi.xpAwardedScenarioIDs") private var xpAwardedIDs = ""
     @State private var selectedScenario: TrafficScenario?
     @State private var selectedAnswer: Int?
     @State private var answered = false
@@ -59,6 +61,10 @@ struct LearningCenterView: View {
 
     private var completedSet: Set<Int> {
         Set(completedIDs.split(separator: ",").compactMap { Int($0) })
+    }
+
+    private var xpAwardedSet: Set<Int> {
+        Set(xpAwardedIDs.split(separator: ",").compactMap { Int($0) })
     }
 
     var body: some View {
@@ -86,7 +92,7 @@ struct LearningCenterView: View {
                     HStack(spacing: 13) {
                         ZStack {
                             RoundedRectangle(cornerRadius: 13).fill(accent.opacity(0.13))
-                            Image(systemName: scenario.symbol == " octagon" ? "stop.circle.fill" : scenario.symbol)
+                            Image(systemName: scenario.symbol)
                                 .font(.system(size: 19, weight: .semibold)).foregroundStyle(accent)
                         }.frame(width: 46, height: 46)
                         VStack(alignment: .leading, spacing: 4) {
@@ -137,7 +143,15 @@ struct LearningCenterView: View {
                                 guard !answered else { return }
                                 selectedAnswer = index
                                 answered = true
-                                if index == scenario.correct { totalCorrectAnswers += 1 }
+                                if index == scenario.correct {
+                                    totalCorrectAnswers += 1
+                                    if !xpAwardedSet.contains(scenario.id) {
+                                        totalXP += 10
+                                        var awarded = xpAwardedSet
+                                        awarded.insert(scenario.id)
+                                        xpAwardedIDs = awarded.sorted().map(String.init).joined(separator: ",")
+                                    }
+                                }
                                 var ids = completedSet
                                 ids.insert(scenario.id)
                                 completedIDs = ids.sorted().map(String.init).joined(separator: ",")

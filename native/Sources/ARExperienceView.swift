@@ -87,6 +87,8 @@ struct ARExperienceView: UIViewRepresentable {
         pan.delegate = context.coordinator
         arView.addGestureRecognizer(pan)
 
+        // A drag must win over a tap so moving the model cannot trigger a new placement.
+        tap.require(toFail: pan)
         tap.delegate = context.coordinator
         context.coordinator.updateStatusForCapabilities()
         return arView
@@ -299,6 +301,8 @@ struct ARExperienceView: UIViewRepresentable {
 
             let anchor = AnchorEntity(world: result.worldTransform)
             let intersection = IntersectionScene.make()
+            // Start compact so the full intersection is easier to position in small rooms.
+            intersection.scale = SIMD3<Float>(repeating: 0.65)
             anchor.addChild(intersection)
             arView.scene.addAnchor(anchor)
             placedAnchor = anchor
@@ -348,26 +352,36 @@ struct ARExperienceView: UIViewRepresentable {
         }
 
         @objc func handlePan(_ recognizer: UIPanGestureRecognizer) {
-            guard let arView, placedAnchor != nil else { return }
+            guard let arView, let placedAnchor else { return }
 
             switch recognizer.state {
             case .changed:
                 let point = recognizer.location(in: arView)
-                let result = arView.raycast(
+
+                // Drag only against a real, already-detected horizontal plane.
+                // Estimated-plane raycasts can drift with camera motion and make the
+                // model appear screen-locked, so they are deliberately not used here.
+                guard let result = arView.raycast(
                     from: point,
                     allowing: .existingPlaneGeometry,
                     alignment: .horizontal
-                ).first ?? arView.raycast(
-                    from: point,
-                    allowing: .estimatedPlane,
-                    alignment: .horizontal
-                ).first
+                ).first else {
+                    return
+                }
 
-                guard let result else { return }
-                placedAnchor?.transform = Transform(matrix: result.worldTransform)
-                status.wrappedValue = "Duke zhvendosur kryqëzimin në sipërfaqe."
+                // Update translation only. Preserve the anchor's world orientation,
+                // so dragging does not unexpectedly rotate the intersection.
+                let worldPosition = SIMD3<Float>(
+                    result.worldTransform.columns.3.x,
+                    result.worldTransform.columns.3.y,
+                    result.worldTransform.columns.3.z
+                )
+                placedAnchor.position = worldPosition
+                status.wrappedValue = "Duke zhvendosur kryqëzimin mbi sipërfaqen e zbuluar."
             case .ended:
-                status.wrappedValue = "Kryqëzimi u zhvendos dhe mbetet i ankoruar."
+                status.wrappedValue = "Zhvendosja përfundoi. Kryqëzimi mbetet i ankoruar në botën reale."
+            case .cancelled, .failed:
+                status.wrappedValue = "Zhvendosja u anulua; pozicioni i fundit u ruajt."
             default:
                 break
             }

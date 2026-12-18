@@ -58,6 +58,13 @@ struct ARExperienceView: UIViewRepresentable {
         )
         arView.addGestureRecognizer(tap)
 
+        // Two-finger pinch scales the placed intersection without moving the AR camera.
+        let pinch = UIPinchGestureRecognizer(
+            target: context.coordinator,
+            action: #selector(Coordinator.handlePinch(_:))
+        )
+        arView.addGestureRecognizer(pinch)
+
         context.coordinator.updateStatusForCapabilities()
         return arView
     }
@@ -85,6 +92,10 @@ struct ARExperienceView: UIViewRepresentable {
         var hasSmoothedDepth = false
         var lastResetID = UUID()
         private var placedAnchor: AnchorEntity?
+        private var placedScene: Entity?
+        private var pinchStartScale: Float = 1.0
+        private let minimumSceneScale: Float = 0.45
+        private let maximumSceneScale: Float = 2.5
         private var meshAnchorIDs = Set<UUID>()
         private var lastDiagnosticsUpdate = Date.distantPast
 
@@ -243,6 +254,7 @@ struct ARExperienceView: UIViewRepresentable {
             anchor.addChild(intersection)
             arView.scene.addAnchor(anchor)
             placedAnchor = anchor
+            placedScene = intersection
             isPlaced.wrappedValue = true
 
             status.wrappedValue = hasLiDARMesh
@@ -250,9 +262,32 @@ struct ARExperienceView: UIViewRepresentable {
                 : "Kryqëzimi u vendos. Occlusion me mesh kërkon pajisje me LiDAR."
         }
 
+        @objc func handlePinch(_ recognizer: UIPinchGestureRecognizer) {
+            guard let placedScene else { return }
+
+            switch recognizer.state {
+            case .began:
+                pinchStartScale = placedScene.scale.x
+            case .changed:
+                let proposedScale = pinchStartScale * Float(recognizer.scale)
+                let boundedScale = min(max(proposedScale, minimumSceneScale), maximumSceneScale)
+                placedScene.scale = SIMD3<Float>(repeating: boundedScale)
+            case .ended, .cancelled, .failed:
+                let finalScale = placedScene.scale.x
+                status.wrappedValue = String(
+                    format: "Zoom: %.0f%% · Kryqëzimi mbetet i ankoruar në sipërfaqe.",
+                    finalScale * 100
+                )
+            default:
+                break
+            }
+        }
+
         func removePlacedScene() {
             placedAnchor?.removeFromParent()
             placedAnchor = nil
+            placedScene = nil
+            pinchStartScale = 1.0
             isPlaced.wrappedValue = false
         }
     }

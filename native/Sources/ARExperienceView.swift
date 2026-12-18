@@ -66,8 +66,28 @@ struct ARExperienceView: UIViewRepresentable {
             target: context.coordinator,
             action: #selector(Coordinator.handlePinch(_:))
         )
+        pinch.delegate = context.coordinator
         arView.addGestureRecognizer(pinch)
 
+        // Rotate the placed intersection with a two-finger twist.
+        let rotation = UIRotationGestureRecognizer(
+            target: context.coordinator,
+            action: #selector(Coordinator.handleRotation(_:))
+        )
+        rotation.delegate = context.coordinator
+        arView.addGestureRecognizer(rotation)
+
+        // Reposition the placed intersection by dragging with one finger.
+        let pan = UIPanGestureRecognizer(
+            target: context.coordinator,
+            action: #selector(Coordinator.handlePan(_:))
+        )
+        pan.minimumNumberOfTouches = 1
+        pan.maximumNumberOfTouches = 1
+        pan.delegate = context.coordinator
+        arView.addGestureRecognizer(pan)
+
+        tap.delegate = context.coordinator
         context.coordinator.updateStatusForCapabilities()
         return arView
     }
@@ -98,6 +118,7 @@ struct ARExperienceView: UIViewRepresentable {
         private var placedAnchor: AnchorEntity?
         private var placedScene: Entity?
         private var pinchStartScale: Float = 1.0
+        private var rotationStartOrientation = simd_quatf(angle: 0, axis: [0, 1, 0])
         private let minimumSceneScale: Float = 0.45
         private let maximumSceneScale: Float = 2.5
         private var meshAnchorIDs = Set<UUID>()
@@ -302,12 +323,66 @@ struct ARExperienceView: UIViewRepresentable {
             case .ended, .cancelled, .failed:
                 let finalScale = placedScene.scale.x
                 status.wrappedValue = String(
-                    format: "Zoom: %.0f%% · Kryqëzimi mbetet i ankoruar në sipërfaqe.",
+                    format: "Madhësia: %.0f%% · Kryqëzimi mbetet i ankoruar.",
                     finalScale * 100
                 )
             default:
                 break
             }
+        }
+
+        @objc func handleRotation(_ recognizer: UIRotationGestureRecognizer) {
+            guard let placedScene else { return }
+
+            switch recognizer.state {
+            case .began:
+                rotationStartOrientation = placedScene.orientation
+            case .changed:
+                let delta = simd_quatf(angle: Float(recognizer.rotation), axis: [0, 1, 0])
+                placedScene.orientation = delta * rotationStartOrientation
+            case .ended, .cancelled, .failed:
+                status.wrappedValue = "Orientimi i kryqëzimit u ndryshua."
+            default:
+                break
+            }
+        }
+
+        @objc func handlePan(_ recognizer: UIPanGestureRecognizer) {
+            guard let arView, placedAnchor != nil else { return }
+
+            switch recognizer.state {
+            case .changed:
+                let point = recognizer.location(in: arView)
+                let result = arView.raycast(
+                    from: point,
+                    allowing: .existingPlaneGeometry,
+                    alignment: .horizontal
+                ).first ?? arView.raycast(
+                    from: point,
+                    allowing: .estimatedPlane,
+                    alignment: .horizontal
+                ).first
+
+                guard let result else { return }
+                placedAnchor?.transform = Transform(matrix: result.worldTransform)
+                status.wrappedValue = "Duke zhvendosur kryqëzimin në sipërfaqe."
+            case .ended:
+                status.wrappedValue = "Kryqëzimi u zhvendos dhe mbetet i ankoruar."
+            default:
+                break
+            }
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool {
+            // Allow pinch + rotation to work together; one-finger drag remains separate.
+            let isTransformGesture = gestureRecognizer is UIPinchGestureRecognizer
+                || gestureRecognizer is UIRotationGestureRecognizer
+            let isOtherTransformGesture = otherGestureRecognizer is UIPinchGestureRecognizer
+                || otherGestureRecognizer is UIRotationGestureRecognizer
+            return isTransformGesture && isOtherTransformGesture
         }
 
         func removePlacedScene() {

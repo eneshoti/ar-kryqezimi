@@ -108,7 +108,7 @@ enum ARScenario: String, CaseIterable, Identifiable {
 
     private func setSignals(_ signals: [Entity], color: String) {
         for signal in signals {
-            for lens in signal.children {
+            for lens in signal.children where lens.name.hasPrefix("Signal") {
                 lens.isEnabled = lens.name == color
             }
         }

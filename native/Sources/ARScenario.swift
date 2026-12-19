@@ -98,19 +98,31 @@ enum ARScenario: String, CaseIterable, Identifiable {
             people.forEach { $0.isEnabled = true }
             setSignals(signals, color: "SignalRed")
         case .trafficLights:
+            // North/south approaches receive green; east/west approaches remain red.
+            // Signal order follows IntersectionScene: NW, NE, SE, SW.
             west?.isEnabled = true
             east?.isEnabled = true
             north?.isEnabled = true
             south?.isEnabled = true
-            setSignals(signals, color: "SignalGreen")
+            setSignalPhases(signals, greenIndices: [0, 2])
         }
     }
 
     private func setSignals(_ signals: [Entity], color: String) {
         for signal in signals {
-            for lens in signal.children where lens.name.hasPrefix("Signal") {
-                lens.isEnabled = lens.name == color
-            }
+            setLens(on: signal, color: color)
+        }
+    }
+
+    private func setSignalPhases(_ signals: [Entity], greenIndices: Set<Int>) {
+        for (index, signal) in signals.enumerated() {
+            setLens(on: signal, color: greenIndices.contains(index) ? "SignalGreen" : "SignalRed")
+        }
+    }
+
+    private func setLens(on signal: Entity, color: String) {
+        for lens in signal.children where lens.name.hasPrefix("Signal") {
+            lens.isEnabled = lens.name == color
         }
     }
 }

@@ -166,14 +166,16 @@ enum IntersectionScene {
 
     private static func addTrafficLight(to root: Entity, position: SIMD3<Float>, rotation: Float) {
         let poleMaterial = SimpleMaterial(color: UIColor(white: 0.22, alpha: 1), isMetallic: true)
-        let pole = ModelEntity(mesh: .generateBox(size: [0.008, 0.115, 0.008]), materials: [poleMaterial])
-        pole.position = position + SIMD3<Float>(0, 0.058, 0)
-        root.addChild(pole)
-
+        // Keep the pole and signal head under one parent so scenarios can hide
+        // the complete traffic light rather than leaving a floating pole behind.
         let head = Entity()
         head.name = "TrafficSignal"
-        head.position = position + SIMD3<Float>(0, 0.125, 0)
+        head.position = position
         head.orientation = simd_quatf(angle: rotation, axis: [0, 1, 0])
+
+        let pole = ModelEntity(mesh: .generateBox(size: [0.008, 0.115, 0.008]), materials: [poleMaterial])
+        pole.position = [0, 0.058, 0]
+        head.addChild(pole)
         let housing = ModelEntity(mesh: .generateBox(size: [0.026, 0.064, 0.018]),
                                   materials: [SimpleMaterial(color: UIColor(white: 0.08, alpha: 1), isMetallic: false)])
         head.addChild(housing)
@@ -194,15 +196,16 @@ enum IntersectionScene {
     }
 
     private static func addStopSign(to root: Entity, position: SIMD3<Float>, rotation: Float) {
-        let pole = ModelEntity(mesh: .generateBox(size: [0.007, 0.095, 0.007]),
-                               materials: [SimpleMaterial(color: UIColor(white: 0.25, alpha: 1), isMetallic: true)])
-        pole.position = position + SIMD3<Float>(0, 0.048, 0)
-        root.addChild(pole)
-
+        // Parent the pole to the sign so disabling STOP also hides its pole.
         let sign = Entity()
         sign.name = "StopSign"
-        sign.position = position + SIMD3<Float>(0, 0.105, 0)
+        sign.position = position
         sign.orientation = simd_quatf(angle: rotation, axis: [0, 1, 0])
+
+        let pole = ModelEntity(mesh: .generateBox(size: [0.007, 0.095, 0.007]),
+                               materials: [SimpleMaterial(color: UIColor(white: 0.25, alpha: 1), isMetallic: true)])
+        pole.position = [0, 0.048, 0]
+        sign.addChild(pole)
         let red = ModelEntity(mesh: .generateBox(size: [0.052, 0.052, 0.006]),
                               materials: [SimpleMaterial(color: UIColor(red: 0.86, green: 0.035, blue: 0.035, alpha: 1), isMetallic: false)])
         red.position.z = -0.002

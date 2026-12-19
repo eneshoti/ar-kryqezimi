@@ -20,13 +20,13 @@ workflows:
       - name: Compile unsigned iOS app
         script: |
           cd native
-          xcodebuild \\
-            -project ARKryqezimiNative.xcodeproj \\
-            -scheme ARKryqezimiNative \\
-            -configuration Debug \\
-            -destination 'generic/platform=iOS' \\
-            -derivedDataPath DerivedData \\
-            CODE_SIGNING_ALLOWED=NO \\
+          xcodebuild \
+            -project ARKryqezimiNative.xcodeproj \
+            -scheme ARKryqezimiNative \
+            -configuration Debug \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
             build
 
       - name: Verify all 16 USDZ models in built app
@@ -93,8 +93,8 @@ workflows:
 
           plutil -lint "$APP_PATH/Info.plist"
 
-          /usr/libexec/PlistBuddy \\
-            -c "Print :NSCameraUsageDescription" \\
+          /usr/libexec/PlistBuddy \
+            -c "Print :NSCameraUsageDescription" \
             "$APP_PATH/Info.plist"
 
           echo "SUCCESS: Camera permission exists in the built app."

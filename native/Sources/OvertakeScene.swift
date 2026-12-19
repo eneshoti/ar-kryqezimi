@@ -139,6 +139,7 @@ enum OvertakeScene {
         // Traffic.
         let learner = IntersectionScene.makeVehicleEntity(name: "Vehicle_Overtake", asset: "jeep", length: 0.14,
                                                           halfWidth: 0.030, tappable: true)
+        CrashTrail.mark("Parakalimi: tabela KALO/PRIT")
         learner.addChild(makeSignal())
         root.addChild(learner)
         let truck = IntersectionScene.makeVehicleEntity(name: "Truck_Slow", asset: "tata", length: 0.16,

@@ -31,7 +31,25 @@ struct ContentView: View {
             }
         }
         .preferredColorScheme(.dark)
+        .onAppear {
+            if let trail = CrashTrail.previousTrail {
+                crashTrailText = trail
+                showCrashTrail = true
+            }
+        }
+        .alert("Aplikacioni u mbyll herën e kaluar", isPresented: $showCrashTrail) {
+            Button("Kopjo") {
+                UIPasteboard.general.string = crashTrailText
+                CrashTrail.clearPrevious()
+            }
+            Button("Mbyll", role: .cancel) { CrashTrail.clearPrevious() }
+        } message: {
+            Text("Hapat e fundit para mbylljes:\n\n" + crashTrailText)
+        }
     }
+
+    @State private var showCrashTrail = false
+    @State private var crashTrailText = ""
 
     private var mainExperience: some View {
         VStack(spacing: 0) {

@@ -100,6 +100,7 @@ enum IntersectionScene {
 
         addRoadMarkings(to: root, color: white)
 
+        CrashTrail.mark("Skena: rrugët gati, ndërtesat")
         // Four corner blocks with a human scale: a person fits through the front door.
         addBuilding(to: root, name: "CornerBuildingNW", style: .apartment, position: [-0.365, 0.014, -0.365],
                     width: 0.23, depth: 0.23, floors: 4,
@@ -118,6 +119,7 @@ enum IntersectionScene {
                     wall: UIColor(red: 0.93, green: 0.78, blue: 0.82, alpha: 1), trim: UIColor(white: 0.95, alpha: 1),
                     accent: UIColor(red: 0.25, green: 0.55, blue: 0.45, alpha: 1), doorNormal: [0, -1])
 
+        CrashTrail.mark("Skena: ndërtesat gati")
         // Low hedges in front of every block (with a gap at the door) and a path to each door.
         let hedge = UIColor(red: 0.16, green: 0.38, blue: 0.19, alpha: 1)
         for sx: Float in [-1, 1] {
@@ -181,7 +183,9 @@ enum IntersectionScene {
 
         addSun(to: root)
 
+        CrashTrail.mark("Skena: rruga e parakalimit")
         let road = OvertakeScene.make()
+        CrashTrail.mark("Skena: rruga e parakalimit gati")
         road.isEnabled = false
         root.addChild(road)
         return root
@@ -262,6 +266,7 @@ enum IntersectionScene {
     static func addBuilding(to root: Entity, name: String, style: BuildingFactory.Style, position: SIMD3<Float>,
                             width: Float, depth: Float, floors: Int, wall: UIColor, trim: UIColor,
                             accent: UIColor, doorNormal: SIMD2<Float>) {
+        CrashTrail.mark("Ndërtesa \(name)")
         let building = BuildingFactory.make(style: style, width: width, depth: depth, floors: floors,
                                             wall: wall, trim: trim, accent: accent, doorNormal: doorNormal)
         building.name = name

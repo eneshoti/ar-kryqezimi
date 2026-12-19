@@ -16,8 +16,18 @@ enum BuildingFactory {
         SimpleMaterial(color: color, roughness: .float(rough), isMetallic: metal)
     }
 
+    /// Identical boxes (all windows, frames, bars) share one mesh instead of hundreds of copies.
+    private static var meshCache: [SIMD3<Float>: MeshResource] = [:]
+    static func boxMesh(_ size: SIMD3<Float>) -> MeshResource {
+        let key = (size * 10000).rounded(.toNearestOrAwayFromZero) / 10000
+        if let mesh = meshCache[key] { return mesh }
+        let mesh = MeshResource.generateBox(size: key)
+        meshCache[key] = mesh
+        return mesh
+    }
+
     private static func box(_ size: SIMD3<Float>, _ position: SIMD3<Float>, _ material: SimpleMaterial, to parent: Entity) {
-        let entity = ModelEntity(mesh: .generateBox(size: size), materials: [material])
+        let entity = ModelEntity(mesh: boxMesh(size), materials: [material])
         entity.position = position
         parent.addChild(entity)
     }
@@ -51,7 +61,7 @@ enum BuildingFactory {
             let run = depth / 2 + 0.008
             let slope = run / cos(pitch)
             for side: Float in [-1, 1] {
-                let slab = ModelEntity(mesh: .generateBox(size: [width + 0.012, 0.004, slope]),
+                let slab = ModelEntity(mesh: boxMesh([width + 0.012, 0.004, slope]),
                                        materials: [mat(UIColor(red: 0.48, green: 0.22, blue: 0.16, alpha: 1))])
                 slab.orientation = simd_quatf(angle: side * pitch, axis: [1, 0, 0])
                 slab.position = [0, roofY + sin(pitch) * slope / 2, side * run / 2]
@@ -126,10 +136,10 @@ enum BuildingFactory {
                               along: Float, y: Float, halfWidth: Float, halfDepth: Float, parent: Entity) {
         let outer = Entity()
         outer.position = facePoint(face: face, along: along, y: y, out: 0.0008, halfWidth: halfWidth, halfDepth: halfDepth)
-        let frameBox = ModelEntity(mesh: .generateBox(size: [size.x + 0.006, size.y + 0.006, 0.0016]), materials: [frame])
-        let glassBox = ModelEntity(mesh: .generateBox(size: [size.x, size.y, 0.0022]), materials: [glass])
+        let frameBox = ModelEntity(mesh: boxMesh([size.x + 0.006, size.y + 0.006, 0.0016]), materials: [frame])
+        let glassBox = ModelEntity(mesh: boxMesh([size.x, size.y, 0.0022]), materials: [glass])
         glassBox.position = [0, 0, 0.0006]
-        let bar = ModelEntity(mesh: .generateBox(size: [0.0016, size.y, 0.0026]), materials: [frame])
+        let bar = ModelEntity(mesh: boxMesh([0.0016, size.y, 0.0026]), materials: [frame])
         bar.position = [0, 0, 0.0008]
         outer.addChild(frameBox)
         outer.addChild(glassBox)
@@ -144,16 +154,16 @@ enum BuildingFactory {
         let holder = Entity()
         holder.position = facePoint(face: face, along: 0, y: 0.005, out: 0.001, halfWidth: halfWidth, halfDepth: halfDepth)
         holder.orientation = simd_quatf(angle: atan2(face.x, face.y), axis: [0, 1, 0])
-        let frameBox = ModelEntity(mesh: .generateBox(size: [doorWidth + 0.008, doorHeight + 0.004, 0.0018]), materials: [frame])
+        let frameBox = ModelEntity(mesh: boxMesh([doorWidth + 0.008, doorHeight + 0.004, 0.0018]), materials: [frame])
         frameBox.position = [0, (doorHeight + 0.004) / 2, 0]
-        let leaf = ModelEntity(mesh: .generateBox(size: [doorWidth, doorHeight, 0.003]), materials: [door])
+        let leaf = ModelEntity(mesh: boxMesh([doorWidth, doorHeight, 0.003]), materials: [door])
         leaf.position = [0, doorHeight / 2, 0.0008]
-        let handle = ModelEntity(mesh: .generateBox(size: [0.003, 0.003, 0.004]),
+        let handle = ModelEntity(mesh: boxMesh([0.003, 0.003, 0.004]),
                                  materials: [SimpleMaterial(color: UIColor(white: 0.85, alpha: 1), roughness: 0.2, isMetallic: true)])
         handle.position = [doorWidth * 0.32, doorHeight * 0.48, 0.002]
-        let canopy = ModelEntity(mesh: .generateBox(size: [doorWidth + 0.026, 0.004, 0.020]), materials: [accent])
+        let canopy = ModelEntity(mesh: boxMesh([doorWidth + 0.026, 0.004, 0.020]), materials: [accent])
         canopy.position = [0, doorHeight + 0.012, 0.010]
-        let step = ModelEntity(mesh: .generateBox(size: [doorWidth + 0.014, 0.004, 0.014]),
+        let step = ModelEntity(mesh: boxMesh([doorWidth + 0.014, 0.004, 0.014]),
                                materials: [SimpleMaterial(color: UIColor(white: 0.55, alpha: 1), roughness: 0.9, isMetallic: false)])
         step.position = [0, 0.002, 0.007]
         for child in [frameBox, leaf, handle, canopy, step] { holder.addChild(child) }
@@ -169,7 +179,7 @@ enum BuildingFactory {
         let stripes = 9
         let stripeWidth = (span * 0.92) / Float(stripes)
         for index in 0..<stripes {
-            let stripe = ModelEntity(mesh: .generateBox(size: [stripeWidth, 0.003, 0.022]),
+            let stripe = ModelEntity(mesh: boxMesh([stripeWidth, 0.003, 0.022]),
                                      materials: [index % 2 == 0 ? accent : white])
             stripe.position = [-span * 0.46 + stripeWidth * (Float(index) + 0.5), 0, 0]
             stripe.orientation = simd_quatf(angle: -0.25, axis: [1, 0, 0])

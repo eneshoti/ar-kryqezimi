@@ -112,6 +112,7 @@ struct ARExperienceView: UIViewRepresentable {
         private var lastAdjustToken: UUID?
         private var highlightedDriver: String?
         private var signalEntity: Entity?
+        private var framesAfterPlacement = -1
         private let minimumSceneScale: Float = 0.25
         private let maximumSceneScale: Float = 2.0
         private var meshAnchorIDs = Set<UUID>()
@@ -189,9 +190,12 @@ struct ARExperienceView: UIViewRepresentable {
             cancelLessonTasks()
             overtake.stop()
             let scenario = lesson.scenario
+            CrashTrail.mark("Skenari \(scenario.rawValue): apply")
             scenario.apply(to: root)
+            CrashTrail.mark("Skenari: mjedisi \(lesson.environment.label)")
             lesson.environment.apply(to: root)
             IntersectionScene.shuffleDecor(in: root)
+            CrashTrail.mark("Skenari: dekori gati")
             if scenario == .overtaking { overtake.start(in: root) }
             lastAppliedScenario = scenario
             lastRestartToken = lesson.restartToken
@@ -246,6 +250,13 @@ struct ARExperienceView: UIViewRepresentable {
         func tick(deltaTime: Float) {
             elapsed += deltaTime
             guard let arView else { return }
+            if framesAfterPlacement >= 0 {
+                framesAfterPlacement += 1
+                if framesAfterPlacement == 1 || framesAfterPlacement == 30 || framesAfterPlacement == 120 {
+                    CrashTrail.mark("Kuadri \(framesAfterPlacement) pas vendosjes")
+                }
+                if framesAfterPlacement > 120 { framesAfterPlacement = -1 }
+            }
             driver.mirror(host: arView, sceneRoot: placedScene)
             updateOvertakeSignal(camera: arView.cameraTransform.translation)
 
@@ -549,19 +560,26 @@ struct ARExperienceView: UIViewRepresentable {
                 return
             }
 
+            CrashTrail.mark("Vendosja: prekje e pranuar")
             removePlacedScene()
 
             let anchor = AnchorEntity(world: result.worldTransform)
+            CrashTrail.mark("Vendosja: ndërtimi i skenës")
             let intersection = IntersectionScene.make()
+            CrashTrail.mark("Vendosja: skena u ndërtua")
             anchor.addChild(intersection)
             arView.scene.addAnchor(anchor)
+            CrashTrail.mark("Vendosja: skena u shtua në AR")
             placedAnchor = anchor
             placedScene = intersection
             intersection.scale = SIMD3<Float>(repeating: 0.60)
             isPlaced.wrappedValue = true
             lesson.setPlaced(true)
+            CrashTrail.mark("Vendosja: mësimi u nis")
             Task { @MainActor in SoundManager.shared.play("place") }
             resetLessonVisuals(on: intersection)
+            CrashTrail.mark("Vendosja: skenari u aplikua")
+            framesAfterPlacement = 0
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             status.wrappedValue = "Kryqëzimi u vendos."
         }

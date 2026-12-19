@@ -204,7 +204,7 @@ enum IntersectionScene {
         let person = Entity()
         person.name = "Pedestrian_\(Int(abs(position.x * 1000)))_\(Int(abs(position.z * 1000)))"
         let body = ModelEntity(mesh: .generateBox(size: [0.018, 0.042, 0.014]), materials: [bodyMaterial])
-        body.position = position + SIMD3<Float>(0, 0.043, 0)
+        body.position = [0, 0.043, 0]
         person.addChild(body)
         let head = ModelEntity(mesh: .generateSphere(radius: 0.012), materials: [skin])
         head.position = [0, 0.073, 0]

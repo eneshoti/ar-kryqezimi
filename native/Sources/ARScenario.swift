@@ -9,6 +9,42 @@ enum ARScenario: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    var question: String {
+        switch self {
+        case .priority: return "Në këtë situatë pa shenja, cili automjet ka përparësi?"
+        case .leftTurn: return "Kur mund të përfundosh kthimin majtas?"
+        case .stop: return "Çfarë duhet të bësh te shenja STOP?"
+        case .pedestrians: return "Kë duhet të lejosh të kalojë i pari?"
+        case .trafficLights: return "Çfarë do të thotë drita e kuqe?"
+        }
+    }
+
+    var answers: [String] {
+        switch self {
+        case .priority: return ["Automjeti që vjen nga e djathta", "Automjeti më i madh", "Automjeti që ecën më shpejt"]
+        case .leftTurn: return ["Menjëherë, pa kontrolluar", "Pasi të sigurohem se trafiku përballë nuk pengohet", "Vetëm duke i rënë borisë"]
+        case .stop: return ["Ngadalësoj dhe vazhdoj", "Ndal plotësisht dhe kontrolloj", "Vazhdoj nëse nuk shoh polici"]
+        case .pedestrians: return ["Automjetet", "Këmbësorët në vendkalim", "Automjeti që është më afër"]
+        case .trafficLights: return ["Vazhdo me kujdes", "Përgatitu të përshpejtosh", "Ndalo para vijës së ndalimit"]
+        }
+    }
+
+    var correctIndex: Int {
+        switch self {
+        case .priority, .leftTurn, .stop, .pedestrians, .trafficLights: return 0
+        }
+    }
+
+    var explanation: String {
+        switch self {
+        case .priority: return "Në kryqëzim të barabartë zbatohet përparësia nga e djathta. Kontrollo gjithmonë shenjat dhe rregullat lokale."
+        case .leftTurn: return "Kthimi majtas lejohet vetëm kur mund të kryhet pa rrezikuar ose penguar trafikun përballë."
+        case .stop: return "Te STOP duhet ndalim i plotë në vijën e ndalimit ose para kryqëzimit, pastaj kontrollo të gjitha drejtimet."
+        case .pedestrians: return "Këmbësorëve që kalojnë në vendkalim duhet t'u jepet përparësi sipas rregullave të zbatueshme."
+        case .trafficLights: return "Drita e kuqe ndalon kalimin. Ndal para vijës së ndalimit."
+        }
+    }
+
     var subtitle: String {
         switch self {
         case .priority: return "Kontrollo automjetin që vjen nga e djathta."

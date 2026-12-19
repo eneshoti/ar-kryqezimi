@@ -7,6 +7,7 @@ struct ContentView: View {
     @State private var depthDiagnosticStatus = "Duke përgatitur Metal dhe LiDAR…"
     @State private var status = "Lëviz telefonin ngadalë për të skanuar sipërfaqen."
     @State private var isPlaced = false
+    @State private var selectedARScenario: ARScenario = .priority
     @State private var resetID = UUID()
     @State private var selectedAnswer: Int?
     @State private var hasAnswered = false
@@ -415,7 +416,7 @@ struct ContentView: View {
 
     private var arExperience: some View {
         ZStack(alignment: .top) {
-            ARExperienceView(resetID: resetID, status: $status, isPlaced: $isPlaced)
+            ARExperienceView(resetID: resetID, status: $status, isPlaced: $isPlaced, selectedScenario: $selectedARScenario)
                 .ignoresSafeArea()
 
             VStack(spacing: 12) {
@@ -460,6 +461,30 @@ struct ContentView: View {
                 .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18))
                 .padding(.horizontal, 18)
                 Spacer()
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("ZGJIDH SKENARIN AR")
+                        .font(.system(size: 9, weight: .black))
+                        .tracking(1.3)
+                        .foregroundStyle(accent)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(ARScenario.allCases) { scenario in
+                                Button {
+                                    selectedARScenario = scenario
+                                } label: {
+                                    Text(scenario.rawValue)
+                                        .font(.system(size: 11, weight: .bold))
+                                        .foregroundStyle(selectedARScenario == scenario ? ink : .white)
+                                        .padding(.horizontal, 13)
+                                        .padding(.vertical, 10)
+                                        .background(selectedARScenario == scenario ? accent : Color.white.opacity(0.12), in: Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, 18)
                 HStack(spacing: 12) {
                     Label(isPlaced ? "Kryqëzimi gati" : "Skanimi aktiv", systemImage: "sensor")
                         .font(.system(size: 11, weight: .semibold))

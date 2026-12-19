@@ -1,0 +1,257 @@
+import RealityKit
+import UIKit
+
+/// Two-way country road. The learner's car (blue frame, "Vehicle_Overtake") sits behind a slow truck.
+/// The learner must tap it when the oncoming lane is free for the whole overtaking manoeuvre.
+///
+/// Everything is deterministic: cars move at constant speed along straight lines, so whether a tap
+/// is safe is computed exactly from the elapsed time of the current cycle (`isSafe(at:)`).
+/// The numbers were tuned with a simulation (safe window ≈ 6.6 s ... 8.4 s after the cycle starts).
+enum OvertakeScene {
+    // Metres in scene units. +X is the direction of the learner's travel, right-hand traffic.
+    static let k: Float = 0.6
+    static let lane: Float = 0.065 * k            // lane centre offset from the road centre
+    static let learnerStartX: Float = -0.60 * k
+    static let followSpeed: Float = 0.03 * k      // learner and truck speed while following
+    static let truckGap: Float = 0.22             // truck centre ahead of the learner
+    static let clearance: Float = 0.27 * k        // centre distance below which cars collide
+    static let roadEnd: Float = 0.54
+
+    /// Overtaking path relative to the start of the manoeuvre: (seconds, forward distance, lateral).
+    static let path: [(t: Double, dx: Float, z: Float)] = [
+        (0.0, 0.0, lane),
+        (0.5, 0.16 * k, -lane),
+        (1.4, 0.70 * k, -lane),
+        (1.9, 0.86 * k, lane)
+    ]
+    static let pathDuration = 1.9
+
+    struct Oncoming {
+        let name: String
+        let spawn: Double
+        let startX: Float
+        let speed: Float
+        let asset: String
+    }
+
+    static let oncoming: [Oncoming] = [
+        Oncoming(name: "Oncoming_0", spawn: 0, startX: 0.30 * k, speed: 0.14 * k, asset: "zuk"),
+        Oncoming(name: "Oncoming_1", spawn: 9, startX: 0.90 * k, speed: 0.14 * k, asset: "kiri"),
+        Oncoming(name: "Oncoming_2", spawn: 16, startX: 0.90 * k, speed: 0.14 * k, asset: "zuk")
+    ]
+    static let cycleLength = 24.0
+
+    // MARK: - Safety model
+
+    private static func learnerOffset(at t: Double) -> (dx: Float, z: Float) {
+        for (a, b) in zip(path, path.dropFirst()) where t <= b.t {
+            let f = Float((t - a.t) / (b.t - a.t))
+            return (a.dx + (b.dx - a.dx) * f, a.z + (b.z - a.z) * f)
+        }
+        let last = path[path.count - 1]
+        return (last.dx, last.z)
+    }
+
+    private static func isSafeExactly(at tap: Double) -> Bool {
+        let x0 = learnerStartX + followSpeed * Float(tap)
+        var t = 0.0
+        while t <= pathDuration + 1e-9 {
+            let (dx, z) = learnerOffset(at: t)
+            let learnerX = x0 + dx
+            if z < 0.02 * k {   // learner is in (or entering) the oncoming lane
+                for car in oncoming {
+                    let now = tap + t
+                    guard now >= car.spawn else { continue }
+                    let carX = car.startX - car.speed * Float(now - car.spawn)
+                    if abs(carX - learnerX) < clearance { return false }
+                }
+            }
+            t += 0.05
+        }
+        return true
+    }
+
+    /// Safe only if the manoeuvre also works a little earlier and later: human and animation timing slack.
+    static func isSafe(at tap: Double) -> Bool {
+        tap >= 0 && tap < cycleLength - pathDuration
+            && isSafeExactly(at: tap - 0.25) && isSafeExactly(at: tap) && isSafeExactly(at: tap + 0.25)
+    }
+
+    // MARK: - Scene
+
+    static func make() -> Entity {
+        let root = Entity()
+        root.name = "RoadScene"
+
+        let basePlate = UIColor(white: 0.10, alpha: 1)
+        let asphalt = UIColor(red: 0.17, green: 0.18, blue: 0.20, alpha: 1)
+        let grass = UIColor(red: 0.22, green: 0.40, blue: 0.22, alpha: 1)
+        let white = UIColor(white: 0.95, alpha: 1)
+
+        IntersectionScene.addBox(to: root, name: "BasePlate", size: [1.20, 0.010, 0.62], position: [0, -0.005, 0],
+                                 color: basePlate, roughness: 0.8)
+        IntersectionScene.addBox(to: root, name: "Verge", size: [1.18, 0.008, 0.60], position: [0, 0.004, 0],
+                                 color: grass, roughness: 0.95)
+        IntersectionScene.addBox(to: root, name: "Asphalt", size: [1.18, 0.0066, 0.17], position: [0, 0.0033 + 0.0012, 0],
+                                 color: asphalt, roughness: 0.95)
+
+        // Broken centre line: overtaking is allowed. Solid edge lines.
+        let y: Float = 0.0090
+        var x: Float = -0.55
+        while x < 0.56 {
+            IntersectionScene.addBox(to: root, name: "CentreLine", size: [0.04, 0.001, 0.004],
+                                     position: [x, y, 0], color: white)
+            x += 0.07
+        }
+        for side: Float in [-1, 1] {
+            IntersectionScene.addBox(to: root, name: "EdgeLine", size: [1.16, 0.001, 0.003],
+                                     position: [0, y, side * 0.078], color: white)
+        }
+
+        // Scenery on both verges.
+        IntersectionScene.addBuilding(to: root, name: "RoadBuildingA", asset: "house", position: [-0.28, 0.008, -0.22],
+                                      wall: UIColor(red: 0.78, green: 0.66, blue: 0.62, alpha: 1), height: 0.13)
+        IntersectionScene.addBuilding(to: root, name: "RoadBuildingB", asset: "shop", position: [0.30, 0.008, 0.22],
+                                      wall: UIColor(red: 0.68, green: 0.76, blue: 0.82, alpha: 1), height: 0.12)
+        let treeSpots: [SIMD2<Float>] = [
+            [-0.50, -0.16], [-0.05, -0.20], [0.15, -0.17], [0.48, -0.14],
+            [-0.40, 0.16], [0.00, 0.20], [0.55, 0.15]
+        ]
+        for spot in treeSpots {
+            IntersectionScene.addTree(to: root, at: [spot.x, 0.008, spot.y])
+        }
+        IntersectionScene.addProp(to: root, name: "StreetLight", asset: "streetlight", fit: .height(0.17),
+                                  position: [-0.05, 0.008, -0.11], facing: [0, 1], lamp: true)
+        IntersectionScene.addProp(to: root, name: "StreetLight", asset: "streetlight", fit: .height(0.17),
+                                  position: [0.40, 0.008, 0.11], facing: [0, -1], lamp: true)
+
+        // Traffic.
+        let learner = IntersectionScene.makeVehicleEntity(name: "Vehicle_Overtake", asset: "jeep", length: 0.14,
+                                                          halfWidth: 0.032, tappable: true)
+        root.addChild(learner)
+        let truck = IntersectionScene.makeVehicleEntity(name: "Truck_Slow", asset: "tata", length: 0.16,
+                                                        halfWidth: 0.034, tappable: false)
+        root.addChild(truck)
+        for car in oncoming {
+            let entity = IntersectionScene.makeVehicleEntity(name: car.name, asset: car.asset, length: 0.14,
+                                                             halfWidth: 0.032, tappable: false)
+            root.addChild(entity)
+        }
+
+        IntersectionScene.addSun(to: root)
+        root.findRecursively(named: "Sun")?.name = "RoadSun"
+        reset(in: root)
+        return root
+    }
+
+    // MARK: - Positions and motion
+
+    private static func place(_ root: Entity, _ name: String, x: Float, z: Float, heading: SIMD2<Float>, visible: Bool) {
+        guard let entity = root.findRecursively(named: name) else { return }
+        entity.stopAllAnimations()
+        entity.position = [x, IntersectionScene.groundY + 0.0012, z]
+        entity.orientation = IntersectionScene.orientation(heading: heading)
+        entity.isEnabled = visible
+        entity.findRecursively(named: "Badge")?.removeFromParent()
+        entity.findRecursively(named: "TapRing")?.isEnabled = false
+    }
+
+    /// Cycle start state: learner behind the truck, first oncoming car already on the road.
+    static func reset(in root: Entity) {
+        place(root, "Vehicle_Overtake", x: learnerStartX, z: lane, heading: [1, 0], visible: true)
+        place(root, "Truck_Slow", x: learnerStartX + truckGap, z: lane, heading: [1, 0], visible: true)
+        for car in oncoming {
+            place(root, car.name, x: car.startX, z: -lane, heading: [-1, 0], visible: car.spawn == 0)
+        }
+    }
+
+    @MainActor
+    private static func glide(_ root: Entity, _ name: String, to x: Float, z: Float, heading: SIMD2<Float>,
+                              duration: Double, timing: AnimationTimingFunction = .linear) {
+        guard let entity = root.findRecursively(named: name), let parent = entity.parent else { return }
+        var target = entity.transform
+        target.translation = [x, IntersectionScene.groundY + 0.0012, z]
+        target.rotation = IntersectionScene.orientation(heading: heading)
+        entity.move(to: target, relativeTo: parent, duration: duration, timingFunction: timing)
+    }
+
+    /// Starts the motion of one cycle: learner and truck crawl forward, oncoming car 0 drives past.
+    @MainActor
+    static func beginCycle(in root: Entity) {
+        reset(in: root)
+        let end = learnerStartX + followSpeed * Float(cycleLength)
+        glide(root, "Vehicle_Overtake", to: end, z: lane, heading: [1, 0], duration: cycleLength)
+        glide(root, "Truck_Slow", to: end + truckGap, z: lane, heading: [1, 0], duration: cycleLength)
+        launch(oncoming[0], in: root)
+    }
+
+    @MainActor
+    static func launch(_ car: Oncoming, in root: Entity) {
+        guard let entity = root.findRecursively(named: car.name) else { return }
+        entity.stopAllAnimations()
+        entity.position = [car.startX, IntersectionScene.groundY + 0.0012, -lane]
+        entity.isEnabled = true
+        let distance = car.startX - (-roadEnd - 0.1)
+        glide(root, car.name, to: -roadEnd - 0.1, z: -lane, heading: [-1, 0], duration: Double(distance / car.speed))
+        if car.spawn > 0 { SoundManager.shared.play("engine_drive", volume: 0.35) }
+    }
+
+    /// Plays the overtaking manoeuvre from the learner's current (analytic) position.
+    @MainActor
+    static func overtake(in root: Entity, tapTime: Double) async {
+        let x0 = learnerStartX + followSpeed * Float(tapTime)
+        place(root, "Vehicle_Overtake", x: x0, z: lane, heading: [1, 0], visible: true)
+        for (a, b) in zip(path, path.dropFirst()) {
+            let duration = b.t - a.t
+            let dz = b.z - a.z
+            // Heading follows the lateral motion a little, so the car visibly steers.
+            let heading = SIMD2<Float>(1, dz == 0 ? 0 : (dz < 0 ? -0.35 : 0.35))
+            glide(root, "Vehicle_Overtake", to: x0 + b.dx, z: b.z, heading: heading, duration: duration,
+                  timing: .linear)
+            try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
+            if Task.isCancelled { return }
+        }
+        glide(root, "Vehicle_Overtake", to: roadEnd - 0.05, z: lane, heading: [1, 0], duration: 2.6, timing: .easeOut)
+    }
+}
+
+/// Runs the repeating traffic of the overtaking lesson and answers "is it safe right now?".
+/// Not actor-isolated itself (the AR coordinator owns it); all scene work happens inside @MainActor tasks.
+final class OvertakeDirector {
+    private var task: Task<Void, Never>?
+    private var cycleStart = Date()
+    private var hold = false
+
+    var cycleTime: Double { Date().timeIntervalSince(cycleStart) }
+
+    func isSafeNow() -> Bool { OvertakeScene.isSafe(at: cycleTime) }
+
+    /// The learner started the manoeuvre: let this cycle finish, but never start another.
+    func freeze() { hold = true }
+
+    func stop() {
+        task?.cancel()
+        task = nil
+    }
+
+    func start(in root: Entity) {
+        stop()
+        hold = false
+        task = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                self.cycleStart = Date()
+                OvertakeScene.beginCycle(in: root)
+                var elapsed = 0.0
+                for car in OvertakeScene.oncoming.dropFirst() {
+                    try? await Task.sleep(nanoseconds: UInt64((car.spawn - elapsed) * 1_000_000_000))
+                    if Task.isCancelled { return }
+                    OvertakeScene.launch(car, in: root)
+                    elapsed = car.spawn
+                }
+                try? await Task.sleep(nanoseconds: UInt64((OvertakeScene.cycleLength - elapsed) * 1_000_000_000))
+                if Task.isCancelled || self.hold { return }
+            }
+        }
+    }
+}

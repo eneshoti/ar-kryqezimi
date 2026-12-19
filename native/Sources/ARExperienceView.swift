@@ -153,6 +153,8 @@ struct ARExperienceView: UIViewRepresentable {
         private var badges: [String: Entity] = [:]
         private var blinkers: [Entity] = []
         private var lessonTasks: [Task<Void, Never>] = []
+        private let overtake = OvertakeDirector()
+        private var lastBlinkOn = false
 
         init(status: Binding<String>, isPlaced: Binding<Bool>, session: LessonSession) {
             self.status = status
@@ -161,6 +163,7 @@ struct ARExperienceView: UIViewRepresentable {
         }
 
         func shutdown() {
+            overtake.stop()
             cancelLessonTasks()
             updateSubscription?.cancel()
             updateSubscription = nil
@@ -191,8 +194,12 @@ struct ARExperienceView: UIViewRepresentable {
 
         private func resetLessonVisuals(on root: Entity) {
             cancelLessonTasks()
+            overtake.stop()
             let scenario = lesson.scenario
             scenario.apply(to: root)
+            lesson.environment.apply(to: root)
+            IntersectionScene.shuffleDecor(in: root)
+            if scenario == .overtaking { overtake.start(in: root) }
             lastAppliedScenario = scenario
             lastRestartToken = lesson.restartToken
             lastHintToken = lesson.hintToken
@@ -266,6 +273,10 @@ struct ARExperienceView: UIViewRepresentable {
             if !blinkers.isEmpty {
                 let on = Int(elapsed * 2.6) % 2 == 0
                 for blinker in blinkers { blinker.isEnabled = on }
+                if on != lastBlinkOn {
+                    lastBlinkOn = on
+                    Task { @MainActor in SoundManager.shared.play("tick", volume: 0.45) }
+                }
             }
         }
 
@@ -289,6 +300,23 @@ struct ARExperienceView: UIViewRepresentable {
         private func processTap(on name: String) {
             guard let root = placedScene else { return }
             let scenario = lesson.scenario
+            let tapTime = overtake.cycleTime
+
+            // Overtaking: the tap is right only while the oncoming lane stays free for the whole manoeuvre.
+            if scenario == .overtaking, name == "Vehicle_Overtake", lesson.phase == .answering,
+               !lesson.accepted.contains(name), !overtake.isSafeNow() {
+                lesson.registerMistake("Korsia përballë nuk është e lirë për gjithë manovrën. Prit të kalojë automjeti që vjen.")
+                UINotificationFeedbackGenerator().notificationOccurred(.error)
+                SoundManager.shared.play("horn")
+                setRing(name, .wrong)
+                if let entity = root.findRecursively(named: name) { shake(entity) }
+                lessonTasks.append(Task { @MainActor [weak self] in
+                    try? await Task.sleep(nanoseconds: 900_000_000)
+                    guard !Task.isCancelled, let self, self.ringModes[name] == .wrong else { return }
+                    self.setRing(name, .idle)
+                })
+                return
+            }
 
             switch lesson.handleTap(name) {
             case .ignored:
@@ -296,9 +324,11 @@ struct ARExperienceView: UIViewRepresentable {
 
             case .tooEarly:
                 UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                SoundManager.shared.play("blip_low")
 
             case .wrong:
                 UINotificationFeedbackGenerator().notificationOccurred(.error)
+                SoundManager.shared.play("horn_short")
                 setRing(name, .wrong)
                 if let entity = root.findRecursively(named: name) { shake(entity) }
                 let task = Task { @MainActor [weak self] in
@@ -310,7 +340,10 @@ struct ARExperienceView: UIViewRepresentable {
 
             case .accepted(let order, let completedRank, let isLast):
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                SoundManager.shared.play("tap_ok")
+                if name.hasPrefix("Vehicle_") { SoundManager.shared.play("engine_drive", volume: 0.5) }
                 setRing(name, .accepted)
+                if scenario == .overtaking { overtake.freeze() }
 
                 if let host = root.findRecursively(named: name) {
                     let badge = IntersectionScene.makeBadge(number: order)
@@ -320,7 +353,11 @@ struct ARExperienceView: UIViewRepresentable {
                 }
 
                 lessonTasks.append(Task { @MainActor in
-                    await scenario.depart(name, in: root)
+                    if scenario == .overtaking {
+                        await OvertakeScene.overtake(in: root, tapTime: tapTime)
+                    } else {
+                        await scenario.depart(name, in: root)
+                    }
                 })
 
                 if completedRank == 0 && scenario == .trafficLights {
@@ -334,6 +371,7 @@ struct ARExperienceView: UIViewRepresentable {
                         try? await Task.sleep(nanoseconds: UInt64(scenario.finishDelay * 1_000_000_000))
                         guard !Task.isCancelled, let self else { return }
                         UINotificationFeedbackGenerator().notificationOccurred(.success)
+                        SoundManager.shared.play("success")
                         self.lesson.showResult()
                     })
                 }
@@ -509,6 +547,7 @@ struct ARExperienceView: UIViewRepresentable {
             pinchStartScale = 0.60
             isPlaced.wrappedValue = true
             lesson.setPlaced(true)
+            Task { @MainActor in SoundManager.shared.play("place") }
             resetLessonVisuals(on: intersection)
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             status.wrappedValue = "Kryqëzimi u vendos."
@@ -616,6 +655,7 @@ struct ARExperienceView: UIViewRepresentable {
         }
 
         func removePlacedScene() {
+            overtake.stop()
             cancelLessonTasks()
             placedAnchor?.removeFromParent()
             placedAnchor = nil

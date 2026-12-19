@@ -102,9 +102,9 @@ enum IntersectionScene {
             }
         }
         addProp(to: root, name: "StreetLight", asset: "streetlight", fit: .height(0.17),
-                position: [0.215, 0.014, -0.215], facing: [-1, 1])
+                position: [0.215, 0.014, -0.215], facing: [-1, 1], lamp: true)
         addProp(to: root, name: "StreetLight", asset: "streetlight", fit: .height(0.17),
-                position: [-0.215, 0.014, 0.215], facing: [1, -1])
+                position: [-0.215, 0.014, 0.215], facing: [1, -1], lamp: true)
         addProp(to: root, name: "Bench", asset: "bench", fit: .footprint(0.07),
                 position: [0.33, 0.014, 0.205], facing: [0, -1])
 
@@ -116,6 +116,18 @@ enum IntersectionScene {
 
         // STOP sign for the west approach (visible only in the STOP lesson).
         addStopSign(to: root, position: [-0.235, 0.014, 0.185], facing: [-1, 0])
+
+        // Priority-road signs on the main (north-south) road, shown in the STOP lesson.
+        addPrioritySign(to: root, position: [-0.19, 0.014, -0.235], facing: [0, -1])
+        addPrioritySign(to: root, position: [0.19, 0.014, 0.235], facing: [0, 1])
+
+        // People standing on the pavements keep the street alive in every lesson.
+        addPedestrian(to: root, name: "Bystander_A", position: [0.30, 0.014, -0.19], heading: [-1, 0],
+                      shirt: UIColor(red: 0.90, green: 0.75, blue: 0.20, alpha: 1), tappable: false)
+        addPedestrian(to: root, name: "Bystander_B", position: [-0.30, 0.014, 0.20], heading: [1, 0],
+                      shirt: UIColor(red: 0.30, green: 0.60, blue: 0.40, alpha: 1), tappable: false)
+        addPedestrian(to: root, name: "Bystander_C", position: [0.20, 0.014, 0.40], heading: [0, -1],
+                      shirt: UIColor(red: 0.55, green: 0.30, blue: 0.65, alpha: 1), tappable: false)
 
         // Vehicles.
         for spec in vehicleSpecs {
@@ -129,12 +141,36 @@ enum IntersectionScene {
                       shirt: UIColor(red: 0.85, green: 0.30, blue: 0.20, alpha: 1))
 
         addSun(to: root)
+
+        let road = OvertakeScene.make()
+        road.isEnabled = false
+        root.addChild(road)
         return root
+    }
+
+    // MARK: - Variation
+
+    /// Pavement spots where bystanders may stand (never on a crossing or in a lane).
+    private static let bystanderSpots: [SIMD2<Float>] = [
+        [0.30, -0.19], [-0.30, 0.20], [0.20, 0.40], [-0.22, -0.40],
+        [0.40, 0.19], [-0.40, -0.20], [0.19, -0.38], [-0.19, 0.38]
+    ]
+
+    /// Different people in different places on every restart, so the street never looks the same twice.
+    static func shuffleDecor(in root: Entity) {
+        let spots = bystanderSpots.shuffled()
+        let headings: [SIMD2<Float>] = [[1, 0], [-1, 0], [0, 1], [0, -1]]
+        for (index, name) in ["Bystander_A", "Bystander_B", "Bystander_C"].enumerated() {
+            guard let person = root.findRecursively(named: name) else { continue }
+            let spot = spots[index]
+            person.position = [spot.x, 0.014, spot.y]
+            person.orientation = orientation(heading: headings.randomElement() ?? [1, 0])
+        }
     }
 
     // MARK: - Lighting
 
-    private static func addSun(to root: Entity) {
+    static func addSun(to root: Entity) {
         let sun = DirectionalLight()
         sun.name = "Sun"
         sun.light.intensity = 2200
@@ -184,7 +220,7 @@ enum IntersectionScene {
 
     // MARK: - Buildings, trees and props
 
-    private static func addBuilding(to root: Entity, name: String, asset: String, position: SIMD3<Float>,
+    static func addBuilding(to root: Entity, name: String, asset: String, position: SIMD3<Float>,
                                     wall: UIColor, height: Float) {
         let building = Entity()
         building.name = name
@@ -200,7 +236,7 @@ enum IntersectionScene {
         ModelAssetLoader.load(asset, into: body, fit: .footprint(0.18))
     }
 
-    private static func addTree(to root: Entity, at position: SIMD3<Float>) {
+    static func addTree(to root: Entity, at position: SIMD3<Float>) {
         let tree = Entity()
         tree.name = "StreetTree"
         tree.position = position
@@ -219,8 +255,8 @@ enum IntersectionScene {
         ModelAssetLoader.load("tree", into: body, fit: .footprint(0.085))
     }
 
-    private static func addProp(to root: Entity, name: String, asset: String, fit: ModelAssetLoader.Fit,
-                                position: SIMD3<Float>, facing: SIMD2<Float>) {
+    static func addProp(to root: Entity, name: String, asset: String, fit: ModelAssetLoader.Fit,
+                        position: SIMD3<Float>, facing: SIMD2<Float>, lamp: Bool = false) {
         let prop = Entity()
         prop.name = name
         prop.position = position
@@ -231,6 +267,16 @@ enum IntersectionScene {
         addBox(to: body, name: "Fallback", size: [0.008, 0.08, 0.008], position: [0, 0.04, 0],
                color: UIColor(white: 0.30, alpha: 1))
         prop.addChild(body)
+        if lamp {
+            let light = PointLight()
+            light.name = "LampLight"
+            light.light.intensity = 400
+            light.light.color = UIColor(red: 1.0, green: 0.82, blue: 0.55, alpha: 1)
+            light.light.attenuationRadius = 0.5
+            light.position = [0, 0.155, 0]
+            light.isEnabled = false
+            prop.addChild(light)
+        }
         root.addChild(prop)
         ModelAssetLoader.load(asset, into: body, fit: fit)
     }
@@ -256,6 +302,29 @@ enum IntersectionScene {
         signal.addChild(housing)
 
         let lensY: [Float] = [headY + 0.020, headY, headY - 0.020]
+
+        // White-bordered black backplate, as on real signal heads.
+        let borderPlate = ModelEntity(mesh: .generateBox(size: [0.034, 0.074, 0.0012]),
+                                      materials: [SimpleMaterial(color: UIColor(white: 0.92, alpha: 1), roughness: .float(0.6), isMetallic: false)])
+        borderPlate.position = [0, headY, -0.0086]
+        signal.addChild(borderPlate)
+        let blackPlate = ModelEntity(mesh: .generateBox(size: [0.031, 0.071, 0.0012]),
+                                     materials: [SimpleMaterial(color: UIColor(white: 0.05, alpha: 1), roughness: .float(0.7), isMetallic: false)])
+        blackPlate.position = [0, headY, -0.0092]
+        signal.addChild(blackPlate)
+
+        // Visor hood over every lens (also stops glare, so the lit lens reads clearly).
+        let visorMaterial = SimpleMaterial(color: UIColor(white: 0.04, alpha: 1), roughness: .float(0.7), isMetallic: false)
+        for y in lensY {
+            let top = ModelEntity(mesh: .generateBox(size: [0.017, 0.0015, 0.010]), materials: [visorMaterial])
+            top.position = [0, y + 0.0085, -0.0125]
+            signal.addChild(top)
+            for side: Float in [-1, 1] {
+                let wall = ModelEntity(mesh: .generateBox(size: [0.0015, 0.012, 0.010]), materials: [visorMaterial])
+                wall.position = [side * 0.0085, y, -0.0125]
+                signal.addChild(wall)
+            }
+        }
         let lensNames = ["SignalRed", "SignalAmber", "SignalGreen"]
         let lensColors = [
             UIColor(red: 1.00, green: 0.10, blue: 0.06, alpha: 1),
@@ -281,65 +350,83 @@ enum IntersectionScene {
         root.addChild(signal)
     }
 
+    static func addPrioritySign(to root: Entity, position: SIMD3<Float>, facing: SIMD2<Float>) {
+        let sign = RoadSigns.makePriority()
+        sign.name = "PrioritySign"
+        sign.position = position
+        sign.orientation = orientation(heading: facing)
+        root.addChild(sign)
+    }
+
     private static func addStopSign(to root: Entity, position: SIMD3<Float>, facing: SIMD2<Float>) {
-        let sign = Entity()
+        let sign = RoadSigns.makeStop()
         sign.name = "StopSign"
         sign.position = position
         sign.orientation = orientation(heading: facing)
-
-        let body = Entity()
-        body.name = "Body"
-        let pole = ModelEntity(mesh: .generateBox(size: [0.006, 0.09, 0.006]),
-                               materials: [SimpleMaterial(color: UIColor(white: 0.30, alpha: 1), roughness: 0.5, isMetallic: true)])
-        pole.position = [0, 0.045, 0]
-        body.addChild(pole)
-        let face = ModelEntity(mesh: .generateBox(size: [0.045, 0.045, 0.004]),
-                               materials: [SimpleMaterial(color: UIColor(red: 0.80, green: 0.04, blue: 0.04, alpha: 1), roughness: 0.4, isMetallic: false)])
-        face.position = [0, 0.095, 0]
-        body.addChild(face)
-        sign.addChild(body)
         root.addChild(sign)
-        ModelAssetLoader.load("stopsign", into: body, fit: .height(0.115))
     }
 
     // MARK: - Vehicles and people
 
     private static func addVehicle(to root: Entity, spec: VehicleSpec) {
-        let vehicle = Entity()
-        vehicle.name = spec.name
+        let vehicle = makeVehicleEntity(name: spec.name, asset: spec.asset, length: spec.length,
+                                        halfWidth: spec.halfWidth, tappable: true)
         vehicle.position = spec.waitPosition
         vehicle.orientation = orientation(heading: spec.heading)
+        root.addChild(vehicle)
+    }
 
-        let body = makeCar(color: fallbackColor(for: spec.name))
+    /// One complete vehicle (body, selection frame, turn signal, headlights, touch target),
+    /// not yet positioned. Shared by the intersection and the two-way road scenes.
+    static func makeVehicleEntity(name: String, asset: String, length: Float, halfWidth: Float,
+                                  tappable: Bool) -> Entity {
+        let vehicle = Entity()
+        vehicle.name = name
+
+        let body = makeCar(color: fallbackColor(for: name))
         body.name = "Body"
         vehicle.addChild(body)
 
-        // Selection frame shown while the learner may tap this vehicle.
-        let ring = makeRing(width: 0.13, length: spec.length + 0.04)
-        ring.name = "TapRing"
-        ring.position = [0, 0.0012, 0]
-        ring.isEnabled = false
-        vehicle.addChild(ring)
+        // Headlights: switched on at dusk, at night and in the rain.
+        let headlights = Entity()
+        headlights.name = "Headlight"
+        headlights.isEnabled = false
+        for side: Float in [-1, 1] {
+            let lamp = ModelEntity(mesh: .generateSphere(radius: 0.0055),
+                                   materials: [UnlitMaterial(color: UIColor(red: 1.0, green: 0.95, blue: 0.75, alpha: 1))])
+            lamp.position = [side * halfWidth * 0.62, 0.026, -length / 2 + 0.004]
+            headlights.addChild(lamp)
+        }
+        vehicle.addChild(headlights)
 
-        // Blinking turn signal on the left side (used by the left-turn lesson).
+        // Blinking turn signal on the left side (left-turn lesson).
         let blinker = Entity()
         blinker.name = "Blinker"
         blinker.isEnabled = false
-        for z: Float in [-spec.length / 2 + 0.012, spec.length / 2 - 0.012] {
+        for z: Float in [-length / 2 + 0.012, length / 2 - 0.012] {
             let lamp = ModelEntity(mesh: .generateSphere(radius: 0.0075),
                                    materials: [UnlitMaterial(color: UIColor(red: 1.0, green: 0.62, blue: 0.05, alpha: 1))])
-            lamp.position = [-spec.halfWidth - 0.002, 0.032, z]
+            lamp.position = [-halfWidth - 0.002, 0.032, z]
             blinker.addChild(lamp)
         }
         vehicle.addChild(blinker)
 
-        // Generous invisible touch target: the models are tiny on a phone screen.
-        let touchBox = ShapeResource.generateBox(size: [0.13, 0.09, spec.length + 0.04])
-            .offsetBy(translation: [0, 0.045, 0])
-        vehicle.components.set(CollisionComponent(shapes: [touchBox]))
+        if tappable {
+            // Selection frame shown while the learner may tap this vehicle.
+            let ring = makeRing(width: 0.13, length: length + 0.04)
+            ring.name = "TapRing"
+            ring.position = [0, 0.0012, 0]
+            ring.isEnabled = false
+            vehicle.addChild(ring)
 
-        root.addChild(vehicle)
-        ModelAssetLoader.load(spec.asset, into: body, fit: .length(spec.length))
+            // Generous invisible touch target: the models are tiny on a phone screen.
+            let touchBox = ShapeResource.generateBox(size: [0.13, 0.09, length + 0.04])
+                .offsetBy(translation: [0, 0.045, 0])
+            vehicle.components.set(CollisionComponent(shapes: [touchBox]))
+        }
+
+        ModelAssetLoader.load(asset, into: body, fit: .length(length))
+        return vehicle
     }
 
     /// Four thin bars forming a rectangular frame lying flat on the road.
@@ -378,7 +465,7 @@ enum IntersectionScene {
         return badge
     }
 
-    private static func fallbackColor(for name: String) -> UIColor {
+    static func fallbackColor(for name: String) -> UIColor {
         switch name {
         case "Vehicle_West": return UIColor(red: 0.82, green: 0.12, blue: 0.10, alpha: 1)
         case "Vehicle_East": return UIColor(red: 0.10, green: 0.34, blue: 0.78, alpha: 1)
@@ -387,43 +474,74 @@ enum IntersectionScene {
         }
     }
 
-    private static func addPedestrian(to root: Entity, name: String, position: SIMD3<Float>,
-                                      heading: SIMD2<Float>, shirt: UIColor) {
-        let torso = SimpleMaterial(color: shirt, roughness: 0.7, isMetallic: false)
-        let skin = SimpleMaterial(color: UIColor(red: 0.80, green: 0.60, blue: 0.45, alpha: 1), roughness: 0.7, isMetallic: false)
-        let legs = SimpleMaterial(color: UIColor(white: 0.14, alpha: 1), roughness: 0.8, isMetallic: false)
-
-        let person = Entity()
+    static func addPedestrian(to root: Entity, name: String, position: SIMD3<Float>,
+                              heading: SIMD2<Float>, shirt: UIColor, tappable: Bool = true) {
+        let person = makePerson(shirt: shirt, trousers: UIColor(white: 0.14, alpha: 1))
         person.name = name
         person.position = position
         person.orientation = orientation(heading: heading)
 
-        let body = ModelEntity(mesh: .generateBox(size: [0.020, 0.030, 0.012], cornerRadius: 0.003), materials: [torso])
-        body.position = [0, 0.046, 0]
-        person.addChild(body)
-        let head = ModelEntity(mesh: .generateSphere(radius: 0.0105), materials: [skin])
-        head.position = [0, 0.070, 0]
-        person.addChild(head)
-        for side: Float in [-1, 1] {
-            let leg = ModelEntity(mesh: .generateBox(size: [0.007, 0.031, 0.008]), materials: [legs])
-            leg.position = [side * 0.0055, 0.0155, 0]
-            person.addChild(leg)
-            let arm = ModelEntity(mesh: .generateBox(size: [0.0055, 0.026, 0.007]), materials: [torso])
-            arm.position = [side * 0.0135, 0.046, 0]
-            person.addChild(arm)
+        if tappable {
+            let ring = makeRing(width: 0.055, length: 0.055)
+            ring.name = "TapRing"
+            ring.position = [0, 0.0012, 0]
+            ring.isEnabled = false
+            person.addChild(ring)
+            let touchBox = ShapeResource.generateBox(size: [0.07, 0.11, 0.07]).offsetBy(translation: [0, 0.055, 0])
+            person.components.set(CollisionComponent(shapes: [touchBox]))
         }
-        let ring = makeRing(width: 0.055, length: 0.055)
-        ring.name = "TapRing"
-        ring.position = [0, 0.0012, 0]
-        ring.isEnabled = false
-        person.addChild(ring)
-        let touchBox = ShapeResource.generateBox(size: [0.07, 0.11, 0.07]).offsetBy(translation: [0, 0.055, 0])
-        person.components.set(CollisionComponent(shapes: [touchBox]))
         root.addChild(person)
     }
 
+    /// Simple articulated figure (about 8 cm tall). Arms and legs are separate pivots named
+    /// ArmL / ArmR / LegL / LegR so the walk animation can swing them around the X axis.
+    static func makePerson(shirt: UIColor, trousers: UIColor) -> Entity {
+        let person = Entity()
+        let shirtMaterial = SimpleMaterial(color: shirt, roughness: .float(0.7), isMetallic: false)
+        let trouserMaterial = SimpleMaterial(color: trousers, roughness: .float(0.8), isMetallic: false)
+        let skin = SimpleMaterial(color: UIColor(red: 0.80, green: 0.60, blue: 0.45, alpha: 1), roughness: .float(0.7), isMetallic: false)
+        let hair = SimpleMaterial(color: UIColor(white: 0.10, alpha: 1), roughness: .float(0.9), isMetallic: false)
+        let shoes = SimpleMaterial(color: UIColor(white: 0.06, alpha: 1), roughness: .float(0.6), isMetallic: false)
+
+        let torso = ModelEntity(mesh: .generateBox(size: [0.020, 0.030, 0.011], cornerRadius: 0.003), materials: [shirtMaterial])
+        torso.position = [0, 0.046, 0]
+        person.addChild(torso)
+        let head = ModelEntity(mesh: .generateSphere(radius: 0.0105), materials: [skin])
+        head.position = [0, 0.0725, 0]
+        person.addChild(head)
+        let hairCap = ModelEntity(mesh: .generateSphere(radius: 0.0108), materials: [hair])
+        hairCap.scale = [1, 0.62, 1.05]
+        hairCap.position = [0, 0.0770, 0.0012]
+        person.addChild(hairCap)
+
+        for (side, label) in [(Float(-1), "L"), (Float(1), "R")] {
+            let leg = Entity()
+            leg.name = "Leg\(label)"
+            leg.position = [side * 0.0058, 0.031, 0]
+            let legMesh = ModelEntity(mesh: .generateBox(size: [0.0075, 0.031, 0.0085]), materials: [trouserMaterial])
+            legMesh.position = [0, -0.0155, 0]
+            leg.addChild(legMesh)
+            let shoe = ModelEntity(mesh: .generateBox(size: [0.0085, 0.004, 0.013]), materials: [shoes])
+            shoe.position = [0, -0.029, -0.0015]
+            leg.addChild(shoe)
+            person.addChild(leg)
+
+            let arm = Entity()
+            arm.name = "Arm\(label)"
+            arm.position = [side * 0.0135, 0.0605, 0]
+            let armMesh = ModelEntity(mesh: .generateBox(size: [0.0055, 0.026, 0.007]), materials: [shirtMaterial])
+            armMesh.position = [0, -0.013, 0]
+            arm.addChild(armMesh)
+            let hand = ModelEntity(mesh: .generateSphere(radius: 0.0036), materials: [skin])
+            hand.position = [0, -0.0275, 0]
+            arm.addChild(hand)
+            person.addChild(arm)
+        }
+        return person
+    }
+
     /// Procedural fallback car (0.19 m long, front toward -Z). Replaced by the USDZ model when it loads.
-    private static func makeCar(color: UIColor) -> Entity {
+    static func makeCar(color: UIColor) -> Entity {
         let car = Entity()
         let bodyMaterial = SimpleMaterial(color: color, roughness: 0.35, isMetallic: true)
         let glassMaterial = SimpleMaterial(color: UIColor(red: 0.10, green: 0.17, blue: 0.22, alpha: 1), roughness: 0.2, isMetallic: true)
@@ -449,7 +567,7 @@ enum IntersectionScene {
         return car
     }
 
-    private static func addBox(to parent: Entity, name: String, size: SIMD3<Float>, position: SIMD3<Float>,
+    static func addBox(to parent: Entity, name: String, size: SIMD3<Float>, position: SIMD3<Float>,
                                color: UIColor, roughness: Float = 0.8) {
         let material = SimpleMaterial(color: color, roughness: .float(roughness), isMetallic: false)
         let entity = ModelEntity(mesh: .generateBox(size: size), materials: [material])

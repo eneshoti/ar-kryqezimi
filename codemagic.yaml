@@ -76,6 +76,12 @@ workflows:
           (cd native/ipa_build && zip -qry ../ARKryqezimiNative.ipa Payload)
           ls -lh native/ARKryqezimiNative.ipa
           unzip -l native/ARKryqezimiNative.ipa | grep -c "Models/.*usdz"
+          SOUNDS=$(unzip -l native/ARKryqezimiNative.ipa | grep -c "Sounds/.*wav" || true)
+          echo "Bundled sound effects: $SOUNDS"
+          if [ "$SOUNDS" -ne 9 ]; then
+            echo "ERROR: Expected 9 sound effects in the IPA, found $SOUNDS."
+            exit 1
+          fi
 
     artifacts:
       - native/ARKryqezimiNative.ipa

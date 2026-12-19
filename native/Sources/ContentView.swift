@@ -14,6 +14,7 @@ struct ContentView: View {
     @AppStorage("arKryqezimi.homeXP") private var score = 0
     @AppStorage("arKryqezimi.completedScenarioIDs") private var completedIDs = ""
     @AppStorage("arKryqezimi.totalCorrectAnswers") private var totalCorrectAnswers = 0
+    @AppStorage("soundMuted") private var soundMuted = false
 
     private let ink = Color(red: 0.055, green: 0.09, blue: 0.15)
     private let accent = Color(red: 0.23, green: 0.82, blue: 0.66)
@@ -203,7 +204,7 @@ struct ContentView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Vazhdo mësimin")
                             .font(.system(size: 15, weight: .bold))
-                        Text("5 skenarë interaktivë · progres i ruajtur")
+                        Text("\(ARScenario.allCases.count) skenarë interaktivë · progres i ruajtur")
                             .font(.system(size: 11))
                             .foregroundStyle(.white.opacity(0.55))
                     }
@@ -346,7 +347,7 @@ struct ContentView: View {
             .frame(height: 160)
             sectionHeading("Përmbledhja", trailing: "E RUAJTUR")
             HStack {
-                summaryMetric("\(completedScenarioCount)/5", "Skenarë të provuar")
+                summaryMetric("\(completedScenarioCount)/\(ARScenario.allCases.count)", "Skenarë të provuar")
                 summaryMetric("\(totalCorrectAnswers)", "Përgjigje të sakta")
             }
             .padding(18)
@@ -451,6 +452,14 @@ struct ContentView: View {
             ARExperienceView(resetID: resetID, status: $status, isPlaced: $isPlaced, session: lesson)
                 .ignoresSafeArea()
 
+            // Time of day: the camera image cannot be darkened in RealityKit, so a tint does it.
+            let tint = lesson.environment.tint
+            Color(red: tint.red, green: tint.green, blue: tint.blue)
+                .opacity(isPlaced ? tint.opacity : 0)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+                .animation(.easeInOut(duration: 0.6), value: lesson.environment)
+
             // Soft top and bottom shading keeps the HUD readable over any camera image.
             VStack(spacing: 0) {
                 LinearGradient(colors: [.black.opacity(0.55), .clear], startPoint: .top, endPoint: .bottom)
@@ -498,6 +507,20 @@ struct ContentView: View {
                 .frame(height: 42)
                 .background(.ultraThinMaterial, in: Capsule())
                 Spacer()
+                if isPlaced {
+                    Image(systemName: lesson.environment.symbol)
+                        .font(.system(size: 14, weight: .bold))
+                        .frame(width: 42, height: 42)
+                        .background(.ultraThinMaterial, in: Circle())
+                        .accessibilityLabel("Mjedisi: \(lesson.environment.label)")
+                }
+                Button { soundMuted.toggle() } label: {
+                    Image(systemName: soundMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                        .font(.system(size: 14, weight: .bold))
+                        .frame(width: 42, height: 42)
+                        .background(.ultraThinMaterial, in: Circle())
+                }
+                .accessibilityLabel(soundMuted ? "Ndiz tingullin" : "Fik tingullin")
                 Button { replaceScene() } label: {
                     Image(systemName: "arrow.triangle.2.circlepath.camera")
                         .font(.system(size: 15, weight: .bold))

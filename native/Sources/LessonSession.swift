@@ -28,6 +28,7 @@ final class LessonSession: ObservableObject {
     @Published private(set) var messageIsError = false
     @Published private(set) var stars = 0
     @Published private(set) var restartToken = UUID()
+    @Published private(set) var environment: SceneEnvironment = .day
     @Published private(set) var hintToken = UUID()
     private(set) var hintNames: [String] = []
 
@@ -62,6 +63,7 @@ final class LessonSession: ObservableObject {
         stars = 0
         clearAt = [:]
         hintNames = []
+        environment = environment.next(after: environment)
         phase = isPlaced ? .answering : .scanning
         message = isPlaced ? scenario.prompt : ""
         messageIsError = false
@@ -108,6 +110,14 @@ final class LessonSession: ObservableObject {
         return .accepted(order: order, completedRank: rankDone ? tapped.rank : nil, isLast: isLast)
     }
 
+    /// A tap that is right in principle but at the wrong moment (overtaking into oncoming traffic).
+    func registerMistake(_ reason: String) {
+        guard phase == .answering else { return }
+        mistakes += 1
+        message = reason
+        messageIsError = true
+    }
+
     /// Names of the entities that may be tapped next.
     func nextNames() -> [String] {
         let remaining = scenario.participants.filter { !accepted.contains($0.name) }
@@ -118,6 +128,13 @@ final class LessonSession: ObservableObject {
     func requestHint() {
         guard phase == .answering else { return }
         hintsUsed += 1
+        if scenario == .overtaking {
+            hintNames = []
+            message = "Ndihmë: prit derisa makina përballë të kalojë dhe mos ka tjetër të afërt. Pastaj prek makinën tënde."
+            messageIsError = false
+            hintToken = UUID()
+            return
+        }
         hintNames = nextNames()
         message = "Ndihmë: ai që po pulson ka përparësi tani."
         messageIsError = false

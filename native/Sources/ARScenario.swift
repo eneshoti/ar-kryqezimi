@@ -69,6 +69,8 @@ enum ARScenario: String, CaseIterable, Identifiable {
         [west, east, north, south].compactMap { $0 }.forEach { $0.isEnabled = true }
         people.forEach { $0.isEnabled = false }
         signs.forEach { $0.isEnabled = false }
+        // An uncontrolled intersection must not display active traffic signals.
+        signals.forEach { $0.isEnabled = true }
 
         switch self {
         case .priority:
@@ -76,7 +78,7 @@ enum ARScenario: String, CaseIterable, Identifiable {
             east?.position = [0.315, 0.014, 0.075]
             north?.isEnabled = false
             south?.isEnabled = false
-            setSignals(signals, color: "SignalRed")
+            signals.forEach { $0.isEnabled = false }
         case .leftTurn:
             west?.position = [-0.235, 0.014, -0.075]
             east?.position = [0.235, 0.014, 0.075]

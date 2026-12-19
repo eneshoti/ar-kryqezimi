@@ -7,9 +7,10 @@ struct ARExperienceView: UIViewRepresentable {
     let resetID: UUID
     @Binding var status: String
     @Binding var isPlaced: Bool
+    @Binding var selectedScenario: ARScenario
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(status: $status, isPlaced: $isPlaced)
+        Coordinator(status: $status, isPlaced: $isPlaced, selectedScenario: selectedScenario)
     }
 
     func makeUIView(context: Context) -> ARView {
@@ -96,6 +97,8 @@ struct ARExperienceView: UIViewRepresentable {
     func updateUIView(_ uiView: ARView, context: Context) {
         context.coordinator.status = $status
         context.coordinator.isPlaced = $isPlaced
+        context.coordinator.selectedScenario = selectedScenario
+        context.coordinator.applySelectedScenario()
 
         if context.coordinator.lastResetID != resetID {
             context.coordinator.lastResetID = resetID
@@ -112,6 +115,7 @@ struct ARExperienceView: UIViewRepresentable {
         weak var arView: ARView?
         var status: Binding<String>
         var isPlaced: Binding<Bool>
+        var selectedScenario: ARScenario
         var hasLiDARMesh = false
         var hasSmoothedDepth = false
         var hasPersonSegmentation = false
@@ -128,9 +132,16 @@ struct ARExperienceView: UIViewRepresentable {
         private let depthFrameStore = RealWorldDepthFrameStore()
         private var lastDiagnosticsUpdate = Date.distantPast
 
-        init(status: Binding<String>, isPlaced: Binding<Bool>) {
+        init(status: Binding<String>, isPlaced: Binding<Bool>, selectedScenario: ARScenario) {
             self.status = status
             self.isPlaced = isPlaced
+            self.selectedScenario = selectedScenario
+        }
+
+        func applySelectedScenario() {
+            guard let placedScene else { return }
+            selectedScenario.apply(to: placedScene)
+            status.wrappedValue = selectedScenario.subtitle
         }
 
         func updateStatusForCapabilities() {
@@ -301,6 +312,7 @@ struct ARExperienceView: UIViewRepresentable {
 
             let anchor = AnchorEntity(world: result.worldTransform)
             let intersection = IntersectionScene.make()
+            selectedScenario.apply(to: intersection)
             anchor.addChild(intersection)
             arView.scene.addAnchor(anchor)
             placedAnchor = anchor
@@ -308,6 +320,7 @@ struct ARExperienceView: UIViewRepresentable {
             intersection.scale = SIMD3<Float>(repeating: 0.65)
             pinchStartScale = 0.65
             isPlaced.wrappedValue = true
+            status.wrappedValue = selectedScenario.subtitle
 
             status.wrappedValue = hasLiDARMesh
                 ? "Kryqëzimi u vendos në sipërfaqe. Kontrollo stabilitetin duke lëvizur ngadalë telefonin."

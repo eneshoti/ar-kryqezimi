@@ -494,7 +494,8 @@ struct ContentView: View {
                     Text(selectedARScenario.question)
                         .font(.system(size: 12, weight: .bold))
                         .fixedSize(horizontal: false, vertical: true)
-                    ForEach(Array(selectedARScenario.answers.enumerated()), id: \.offset) { index, answer in
+                    ForEach(selectedARScenario.answers.indices, id: \.self) { index in
+                        let answer = selectedARScenario.answers[index]
                         Button {
                             guard !hasSubmittedARAnswer else { return }
                             selectedARAnswer = index

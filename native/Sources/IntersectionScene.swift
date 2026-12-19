@@ -87,26 +87,30 @@ enum IntersectionScene {
         let redCar = makeCar(color: UIColor(red: 0.82, green: 0.12, blue: 0.10, alpha: 1))
         redCar.name = "Vehicle_West"
         redCar.position = [-0.315, 0.014, -0.075]
-        redCar.orientation = simd_quatf(angle: .pi / 2, axis: [0, 1, 0])
+        // Car front points toward the centre of the intersection (+X from the west). 
+        redCar.orientation = simd_quatf(angle: -.pi / 2, axis: [0, 1, 0])
         root.addChild(redCar)
         ModelAssetLoader.loadKiri(into: redCar)
 
         let blueCar = makeCar(color: UIColor(red: 0.10, green: 0.34, blue: 0.78, alpha: 1))
         blueCar.name = "Vehicle_East"
         blueCar.position = [0.315, 0.014, 0.075]
-        blueCar.orientation = simd_quatf(angle: -.pi / 2, axis: [0, 1, 0])
+        // Car front points toward the centre of the intersection (-X from the east).
+        blueCar.orientation = simd_quatf(angle: .pi / 2, axis: [0, 1, 0])
         root.addChild(blueCar)
 
         let yellowCar = makeCar(color: UIColor(red: 0.92, green: 0.62, blue: 0.08, alpha: 1))
         yellowCar.name = "Vehicle_North"
         yellowCar.position = [0.075, 0.014, -0.315]
-        yellowCar.orientation = simd_quatf(angle: 0, axis: [0, 1, 0])
+        // Car front points toward the centre of the intersection (+Z from the north).
+        yellowCar.orientation = simd_quatf(angle: .pi, axis: [0, 1, 0])
         root.addChild(yellowCar)
 
         let whiteCar = makeCar(color: UIColor(white: 0.88, alpha: 1))
         whiteCar.name = "Vehicle_South"
         whiteCar.position = [-0.075, 0.014, 0.315]
-        whiteCar.orientation = simd_quatf(angle: .pi, axis: [0, 1, 0])
+        // Car front points toward the centre of the intersection (-Z from the south).
+        whiteCar.orientation = simd_quatf(angle: 0, axis: [0, 1, 0])
         root.addChild(whiteCar)
 
         // Pedestrians waiting near two zebra crossings.

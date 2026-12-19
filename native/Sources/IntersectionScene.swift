@@ -43,13 +43,13 @@ enum IntersectionScene {
     static let mint = UIColor(red: 0.23, green: 0.82, blue: 0.66, alpha: 1)
 
     static let vehicleSpecs: [VehicleSpec] = [
-        VehicleSpec(name: "Vehicle_West", asset: "kiri", length: 0.185, halfWidth: 0.040,
+        VehicleSpec(name: "Vehicle_West", asset: "kiri", length: 0.185, halfWidth: 0.041,
                     heading: [1, 0], lateral: laneOffset),
-        VehicleSpec(name: "Vehicle_East", asset: "jeep", length: 0.20, halfWidth: 0.046,
+        VehicleSpec(name: "Vehicle_East", asset: "jeep", length: 0.205, halfWidth: 0.043,
                     heading: [-1, 0], lateral: -laneOffset),
-        VehicleSpec(name: "Vehicle_North", asset: "tata", length: 0.23, halfWidth: 0.024,
+        VehicleSpec(name: "Vehicle_North", asset: "tata", length: 0.26, halfWidth: 0.052,
                     heading: [0, 1], lateral: -laneOffset),
-        VehicleSpec(name: "Vehicle_South", asset: "zuk", length: 0.19, halfWidth: 0.046,
+        VehicleSpec(name: "Vehicle_South", asset: "zuk", length: 0.19, halfWidth: 0.041,
                     heading: [0, -1], lateral: laneOffset)
     ]
 
@@ -78,27 +78,54 @@ enum IntersectionScene {
                color: asphalt, roughness: 0.95)
         for sx: Float in [-1, 1] {
             for sz: Float in [-1, 1] {
-                addBox(to: root, name: "Pavement", size: [0.31, 0.014, 0.31],
-                       position: [sx * 0.305, 0.007, sz * 0.305], color: pavement, roughness: 0.85)
+                addBox(to: root, name: "Pavement", size: [0.35, 0.014, 0.35],
+                       position: [sx * 0.325, 0.007, sz * 0.325], color: pavement, roughness: 0.85)
+                // Paving joints.
+                let joint = UIColor(white: 0.52, alpha: 1)
+                for step in 1..<7 {
+                    let offset = 0.15 + Float(step) * 0.05
+                    addBox(to: root, name: "PavingJoint", size: [0.35, 0.0006, 0.0014],
+                           position: [sx * 0.325, 0.0143, sz * offset], color: joint)
+                    addBox(to: root, name: "PavingJoint", size: [0.0014, 0.0006, 0.35],
+                           position: [sx * offset, 0.0143, sz * 0.325], color: joint)
+                }
+                // Light kerb stones along the two edges facing the road.
+                let kerb = UIColor(white: 0.84, alpha: 1)
+                addBox(to: root, name: "Kerb", size: [0.007, 0.0155, 0.35],
+                       position: [sx * 0.1535, 0.00775, sz * 0.325], color: kerb)
+                addBox(to: root, name: "Kerb", size: [0.35, 0.0155, 0.007],
+                       position: [sx * 0.325, 0.00775, sz * 0.1535], color: kerb)
             }
         }
 
         addRoadMarkings(to: root, color: white)
 
-        // Corner buildings (real USDZ assets; boxes are only a fallback while loading / on failure).
-        addBuilding(to: root, name: "CornerBuildingNW", asset: "apartment", position: [-0.33, 0.014, -0.33],
-                    wall: UIColor(red: 0.82, green: 0.72, blue: 0.57, alpha: 1), height: 0.15)
-        addBuilding(to: root, name: "CornerBuildingNE", asset: "shop", position: [0.33, 0.014, -0.33],
-                    wall: UIColor(red: 0.68, green: 0.76, blue: 0.82, alpha: 1), height: 0.12)
-        addBuilding(to: root, name: "CornerBuildingSW", asset: "house", position: [-0.33, 0.014, 0.33],
-                    wall: UIColor(red: 0.78, green: 0.66, blue: 0.62, alpha: 1), height: 0.13)
-        addBuilding(to: root, name: "CornerBuildingSE", asset: "icecream", position: [0.33, 0.014, 0.33],
-                    wall: UIColor(red: 0.77, green: 0.78, blue: 0.68, alpha: 1), height: 0.15)
+        // Four corner blocks of different height and colour that fill the pavements.
+        addBuilding(to: root, name: "CornerBuildingNW", asset: "apartment", position: [-0.365, 0.014, -0.365],
+                    wall: UIColor(red: 0.82, green: 0.72, blue: 0.57, alpha: 1), height: 0.20, footprint: 0.23)
+        addBuilding(to: root, name: "CornerBuildingNE", asset: "shop", position: [0.365, 0.014, -0.365],
+                    wall: UIColor(red: 0.68, green: 0.76, blue: 0.82, alpha: 1), height: 0.12, footprint: 0.23)
+        addBuilding(to: root, name: "CornerBuildingSW", asset: "house", position: [-0.365, 0.014, 0.365],
+                    wall: UIColor(red: 0.78, green: 0.66, blue: 0.62, alpha: 1), height: 0.14, footprint: 0.23)
+        addBuilding(to: root, name: "CornerBuildingSE", asset: "icecream", position: [0.365, 0.014, 0.365],
+                    wall: UIColor(red: 0.77, green: 0.78, blue: 0.68, alpha: 1), height: 0.16, footprint: 0.23)
 
-        // Street furniture with a purpose: trees, two street lights and a bench.
+        // Low hedges in front of every block, so the pavement is a street and not an empty slab.
+        let hedge = UIColor(red: 0.16, green: 0.38, blue: 0.19, alpha: 1)
         for sx: Float in [-1, 1] {
             for sz: Float in [-1, 1] {
-                addTree(to: root, at: [sx * 0.43, 0.014, sz * 0.21])
+                addBox(to: root, name: "Hedge", size: [0.008, 0.016, 0.22],
+                       position: [sx * 0.2365, 0.022, sz * 0.365], color: hedge, roughness: 0.95)
+                addBox(to: root, name: "Hedge", size: [0.22, 0.016, 0.008],
+                       position: [sx * 0.365, 0.022, sz * 0.2365], color: hedge, roughness: 0.95)
+            }
+        }
+
+        // Trees along the kerbs, street lights at two corners and a bench.
+        for sx: Float in [-1, 1] {
+            for sz: Float in [-1, 1] {
+                addTree(to: root, at: [sx * 0.45, 0.014, sz * 0.19])
+                addTree(to: root, at: [sx * 0.19, 0.014, sz * 0.45])
             }
         }
         addProp(to: root, name: "StreetLight", asset: "streetlight", fit: .height(0.17),
@@ -152,8 +179,8 @@ enum IntersectionScene {
 
     /// Pavement spots where bystanders may stand (never on a crossing or in a lane).
     private static let bystanderSpots: [SIMD2<Float>] = [
-        [0.30, -0.19], [-0.30, 0.20], [0.20, 0.40], [-0.22, -0.40],
-        [0.40, 0.19], [-0.40, -0.20], [0.19, -0.38], [-0.19, 0.38]
+        [0.30, -0.20], [-0.30, 0.20], [0.21, 0.33], [-0.21, -0.33],
+        [0.21, -0.30], [-0.21, 0.30], [0.33, 0.20], [-0.33, -0.20]
     ]
 
     /// Different people in different places on every restart, so the street never looks the same twice.
@@ -221,19 +248,19 @@ enum IntersectionScene {
     // MARK: - Buildings, trees and props
 
     static func addBuilding(to root: Entity, name: String, asset: String, position: SIMD3<Float>,
-                                    wall: UIColor, height: Float) {
+                            wall: UIColor, height: Float, footprint: Float = 0.17) {
         let building = Entity()
         building.name = name
         building.position = position
 
         let body = Entity()
         body.name = "Body"
-        addBox(to: body, name: "Facade", size: [0.17, height, 0.17], position: [0, height / 2, 0], color: wall)
-        addBox(to: body, name: "Roof", size: [0.18, 0.010, 0.18], position: [0, height + 0.005, 0],
+        addBox(to: body, name: "Facade", size: [footprint, height, footprint], position: [0, height / 2, 0], color: wall)
+        addBox(to: body, name: "Roof", size: [footprint + 0.01, 0.010, footprint + 0.01], position: [0, height + 0.005, 0],
                color: UIColor(red: 0.27, green: 0.29, blue: 0.31, alpha: 1))
         building.addChild(body)
         root.addChild(building)
-        ModelAssetLoader.load(asset, into: body, fit: .footprint(0.18))
+        ModelAssetLoader.load(asset, into: body, fit: .footprint(footprint + 0.01))
     }
 
     static func addTree(to root: Entity, at position: SIMD3<Float>) {
@@ -425,7 +452,7 @@ enum IntersectionScene {
             vehicle.components.set(CollisionComponent(shapes: [touchBox]))
         }
 
-        ModelAssetLoader.load(asset, into: body, fit: .length(length))
+        ModelAssetLoader.load(asset, into: body, fit: .vehicle(length: length, maxWidth: halfWidth * 2))
         return vehicle
     }
 

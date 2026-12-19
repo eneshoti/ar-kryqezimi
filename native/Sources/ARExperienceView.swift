@@ -154,6 +154,8 @@ struct ARExperienceView: UIViewRepresentable {
         private var blinkers: [Entity] = []
         private var lessonTasks: [Task<Void, Never>] = []
         private let overtake = OvertakeDirector()
+        private let driver = DriverViewController()
+        private var lastDriverName: String?
         private var lastBlinkOn = false
 
         init(status: Binding<String>, isPlaced: Binding<Bool>, session: LessonSession) {
@@ -163,6 +165,7 @@ struct ARExperienceView: UIViewRepresentable {
         }
 
         func shutdown() {
+            driver.hide()
             overtake.stop()
             cancelLessonTasks()
             updateSubscription?.cancel()
@@ -180,6 +183,14 @@ struct ARExperienceView: UIViewRepresentable {
             guard let placedScene else { return }
             if lastAppliedScenario != lesson.scenario || lastRestartToken != lesson.restartToken {
                 resetLessonVisuals(on: placedScene)
+            }
+            if lastDriverName != lesson.driverView {
+                lastDriverName = lesson.driverView
+                if let name = lesson.driverView, let arView {
+                    driver.show(vehicle: name, sourceRoot: placedScene, host: arView, environment: lesson.environment)
+                } else {
+                    driver.hide()
+                }
             }
             if lastHintToken != lesson.hintToken {
                 lastHintToken = lesson.hintToken
@@ -252,6 +263,7 @@ struct ARExperienceView: UIViewRepresentable {
         func tick(deltaTime: Float) {
             elapsed += deltaTime
             guard let arView else { return }
+            driver.mirror()
 
             let camera = arView.cameraTransform.translation
             for badge in badges.values {
@@ -578,37 +590,59 @@ struct ARExperienceView: UIViewRepresentable {
             guard let placedScene else { return }
 
             switch recognizer.state {
-            case .began:
-                rotationStartOrientation = placedScene.orientation
             case .changed:
-                let delta = simd_quatf(angle: Float(recognizer.rotation), axis: [0, 1, 0])
-                placedScene.orientation = delta * rotationStartOrientation
+                // UIKit counts clockwise (as seen on screen) as positive. Seen from above,
+                // clockwise is a NEGATIVE turn about +Y, so the sign is flipped. The rotation is
+                // applied incrementally, so the scene follows the fingers exactly.
+                let step = simd_quatf(angle: -Float(recognizer.rotation), axis: [0, 1, 0])
+                placedScene.orientation = step * placedScene.orientation
+                recognizer.rotation = 0
             case .ended, .cancelled, .failed:
+                // Gentle magnet: within 8 degrees of a right angle it snaps, so the road lines up
+                // with the table edges.
+                let yaw = atan2(2 * (placedScene.orientation.real * placedScene.orientation.imag.y),
+                                1 - 2 * placedScene.orientation.imag.y * placedScene.orientation.imag.y)
+                let quarter = Float.pi / 2
+                let snapped = (yaw / quarter).rounded() * quarter
+                if abs(yaw - snapped) < 8 * Float.pi / 180 {
+                    var target = placedScene.transform
+                    target.rotation = simd_quatf(angle: snapped, axis: [0, 1, 0])
+                    placedScene.move(to: target, relativeTo: placedScene.parent, duration: 0.15, timingFunction: .easeInOut)
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                }
                 status.wrappedValue = "Orientimi i kryqëzimit u ndryshua."
             default:
                 break
             }
         }
 
+        /// Point where the finger's ray meets the horizontal plane through the anchor.
+        private func worldPoint(at point: CGPoint, planeY: Float) -> SIMD3<Float>? {
+            guard let arView, let ray = arView.ray(through: point), abs(ray.direction.y) > 0.0001 else { return nil }
+            let t = (planeY - ray.origin.y) / ray.direction.y
+            guard t > 0 else { return nil }
+            return ray.origin + ray.direction * t
+        }
+
+        private var dragOffset = SIMD3<Float>(repeating: 0)
+
         @objc func handlePan(_ recognizer: UIPanGestureRecognizer) {
             guard let arView, let placedAnchor, let placedScene else { return }
+            let anchorWorld = placedAnchor.position(relativeTo: nil)
 
             switch recognizer.state {
             case .began:
-                // Drag only when the finger starts on the base of the intersection, never on a
-                // vehicle or pedestrian: those are answer buttons, and ordinary camera exploration
-                // must not be read as moving the scene.
+                // Drag only when the finger starts on the base of the scene (a ray test against the
+                // table plane, because the base has no collision shape) and not on a vehicle or
+                // pedestrian: those are answer buttons.
                 let point = recognizer.location(in: arView)
-                let hits = arView.hitTest(point)
-                let onScene = hits.contains { hit in
-                    var entity: Entity? = hit.entity
-                    while let current = entity {
-                        if current === placedScene { return true }
-                        entity = current.parent
-                    }
-                    return false
+                var onBase = false
+                if let hit = worldPoint(at: point, planeY: anchorWorld.y) {
+                    let local = placedScene.convert(position: hit, from: nil)
+                    onBase = abs(local.x) < 0.62 && abs(local.z) < 0.62
+                    dragOffset = anchorWorld - hit
                 }
-                isDraggingPlacedScene = onScene && lessonTargetName(at: point) == nil
+                isDraggingPlacedScene = onBase && lessonTargetName(at: point) == nil
                 if isDraggingPlacedScene {
                     status.wrappedValue = "Kryqëzimi u kap. Tërhiqe në sipërfaqen e re."
                 }
@@ -627,8 +661,11 @@ struct ARExperienceView: UIViewRepresentable {
                 ).first
 
                 guard let result else { return }
-                // Move the existing world anchor; do not recreate it or parent it to the camera.
-                placedAnchor.transform = Transform(matrix: result.worldTransform)
+                // Keep the grab point under the finger (no jump) and keep the anchor's own orientation.
+                let hit = SIMD3<Float>(result.worldTransform.columns.3.x,
+                                       result.worldTransform.columns.3.y,
+                                       result.worldTransform.columns.3.z)
+                placedAnchor.setPosition(hit + SIMD3<Float>(dragOffset.x, 0, dragOffset.z), relativeTo: nil)
                 status.wrappedValue = "Duke zhvendosur kryqëzimin në sipërfaqe."
 
             case .ended, .cancelled, .failed:
@@ -655,6 +692,8 @@ struct ARExperienceView: UIViewRepresentable {
         }
 
         func removePlacedScene() {
+            driver.hide()
+            lastDriverName = nil
             overtake.stop()
             cancelLessonTasks()
             placedAnchor?.removeFromParent()

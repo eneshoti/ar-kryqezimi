@@ -16,6 +16,8 @@ enum ModelAssetLoader {
         case height(Float)
         /// Target size (scene metres) of the larger of the model's X / Z extents.
         case footprint(Float)
+        /// Length along Z, but never wider than `maxWidth` along X (keeps boxy vans realistic).
+        case vehicle(length: Float, maxWidth: Float)
     }
 
     /// Loads `Models/<asset>.usdz` and, on success, replaces every child of `holder`
@@ -52,6 +54,12 @@ enum ModelAssetLoader {
         let reference: Float
         let target: Float
         switch fit {
+        case .vehicle(let length, let maxWidth):
+            // Smaller of the two scales: the vehicle fits both the length and the width budget.
+            let byLength = extents.z > 0.0001 ? length / extents.z : 1
+            let byWidth = extents.x > 0.0001 ? maxWidth / extents.x : 1
+            reference = 1
+            target = min(byLength, byWidth)
         case .length(let value):
             reference = extents.z
             target = value

@@ -655,6 +655,9 @@ struct ContentView: View {
             HStack(spacing: 10) {
                 arSecondaryButton("Ndihmë", icon: "lightbulb.fill") { lesson.requestHint() }
                 arSecondaryButton("Nga e para", icon: "arrow.counterclockwise") { lesson.restart() }
+                arSecondaryButton(lesson.driverView == nil ? "Shoferi" : "Mbyll", icon: "steeringwheel") {
+                    lesson.cycleDriverView()
+                }
                 Spacer()
             }
         }

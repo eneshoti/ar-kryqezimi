@@ -29,6 +29,8 @@ final class LessonSession: ObservableObject {
     @Published private(set) var stars = 0
     @Published private(set) var restartToken = UUID()
     @Published private(set) var environment: SceneEnvironment = .day
+    /// Name of the vehicle whose windscreen view is shown in the corner, if any.
+    @Published private(set) var driverView: String?
     @Published private(set) var hintToken = UUID()
     private(set) var hintNames: [String] = []
 
@@ -56,7 +58,19 @@ final class LessonSession: ObservableObject {
         resetProgress()
     }
 
+    /// Cycles through the lesson's vehicles, then switches the driver's view off.
+    func cycleDriverView() {
+        let names = scenario.participants.map { $0.name }.filter { $0.hasPrefix("Vehicle_") }
+        guard !names.isEmpty else { return }
+        if let current = driverView, let index = names.firstIndex(of: current) {
+            driverView = index + 1 < names.count ? names[index + 1] : nil
+        } else {
+            driverView = names[0]
+        }
+    }
+
     private func resetProgress() {
+        driverView = nil
         accepted = []
         mistakes = 0
         hintsUsed = 0

@@ -127,14 +127,14 @@ enum OvertakeScene {
 
         // Traffic.
         let learner = IntersectionScene.makeVehicleEntity(name: "Vehicle_Overtake", asset: "jeep", length: 0.14,
-                                                          halfWidth: 0.032, tappable: true)
+                                                          halfWidth: 0.030, tappable: true)
         root.addChild(learner)
         let truck = IntersectionScene.makeVehicleEntity(name: "Truck_Slow", asset: "tata", length: 0.16,
-                                                        halfWidth: 0.034, tappable: false)
+                                                        halfWidth: 0.032, tappable: false)
         root.addChild(truck)
         for car in oncoming {
             let entity = IntersectionScene.makeVehicleEntity(name: car.name, asset: car.asset, length: 0.14,
-                                                             halfWidth: 0.032, tappable: false)
+                                                             halfWidth: 0.029, tappable: false)
             root.addChild(entity)
         }
 

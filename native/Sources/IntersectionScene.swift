@@ -100,24 +100,36 @@ enum IntersectionScene {
 
         addRoadMarkings(to: root, color: white)
 
-        // Four corner blocks of different height and colour that fill the pavements.
-        addBuilding(to: root, name: "CornerBuildingNW", asset: "apartment", position: [-0.365, 0.014, -0.365],
-                    wall: UIColor(red: 0.82, green: 0.72, blue: 0.57, alpha: 1), height: 0.20, footprint: 0.23)
-        addBuilding(to: root, name: "CornerBuildingNE", asset: "shop", position: [0.365, 0.014, -0.365],
-                    wall: UIColor(red: 0.68, green: 0.76, blue: 0.82, alpha: 1), height: 0.12, footprint: 0.23)
-        addBuilding(to: root, name: "CornerBuildingSW", asset: "house", position: [-0.365, 0.014, 0.365],
-                    wall: UIColor(red: 0.78, green: 0.66, blue: 0.62, alpha: 1), height: 0.14, footprint: 0.23)
-        addBuilding(to: root, name: "CornerBuildingSE", asset: "icecream", position: [0.365, 0.014, 0.365],
-                    wall: UIColor(red: 0.77, green: 0.78, blue: 0.68, alpha: 1), height: 0.16, footprint: 0.23)
+        // Four corner blocks with a human scale: a person fits through the front door.
+        addBuilding(to: root, name: "CornerBuildingNW", style: .apartment, position: [-0.365, 0.014, -0.365],
+                    width: 0.23, depth: 0.23, floors: 4,
+                    wall: UIColor(red: 0.86, green: 0.78, blue: 0.64, alpha: 1), trim: UIColor(white: 0.90, alpha: 1),
+                    accent: UIColor(red: 0.25, green: 0.38, blue: 0.55, alpha: 1), doorNormal: [0, 1])
+        addBuilding(to: root, name: "CornerBuildingNE", style: .shop, position: [0.365, 0.014, -0.365],
+                    width: 0.23, depth: 0.23, floors: 2,
+                    wall: UIColor(red: 0.70, green: 0.80, blue: 0.86, alpha: 1), trim: UIColor(white: 0.92, alpha: 1),
+                    accent: UIColor(red: 0.78, green: 0.15, blue: 0.15, alpha: 1), doorNormal: [0, 1])
+        addBuilding(to: root, name: "CornerBuildingSW", style: .house, position: [-0.365, 0.014, 0.365],
+                    width: 0.21, depth: 0.19, floors: 2,
+                    wall: UIColor(red: 0.89, green: 0.69, blue: 0.58, alpha: 1), trim: UIColor(white: 0.94, alpha: 1),
+                    accent: UIColor(red: 0.45, green: 0.26, blue: 0.16, alpha: 1), doorNormal: [0, -1])
+        addBuilding(to: root, name: "CornerBuildingSE", style: .cafe, position: [0.365, 0.014, 0.365],
+                    width: 0.23, depth: 0.21, floors: 3,
+                    wall: UIColor(red: 0.93, green: 0.78, blue: 0.82, alpha: 1), trim: UIColor(white: 0.95, alpha: 1),
+                    accent: UIColor(red: 0.25, green: 0.55, blue: 0.45, alpha: 1), doorNormal: [0, -1])
 
-        // Low hedges in front of every block, so the pavement is a street and not an empty slab.
+        // Low hedges in front of every block (with a gap at the door) and a path to each door.
         let hedge = UIColor(red: 0.16, green: 0.38, blue: 0.19, alpha: 1)
         for sx: Float in [-1, 1] {
             for sz: Float in [-1, 1] {
                 addBox(to: root, name: "Hedge", size: [0.008, 0.016, 0.22],
                        position: [sx * 0.2365, 0.022, sz * 0.365], color: hedge, roughness: 0.95)
-                addBox(to: root, name: "Hedge", size: [0.22, 0.016, 0.008],
-                       position: [sx * 0.365, 0.022, sz * 0.2365], color: hedge, roughness: 0.95)
+                for side: Float in [-1, 1] {
+                    addBox(to: root, name: "Hedge", size: [0.085, 0.016, 0.008],
+                           position: [sx * 0.365 + side * 0.0675, 0.022, sz * 0.2365], color: hedge, roughness: 0.95)
+                }
+                addBox(to: root, name: "DoorPath", size: [0.040, 0.0008, 0.060],
+                       position: [sx * 0.365, 0.0144, sz * 0.205], color: UIColor(white: 0.80, alpha: 1))
             }
         }
 
@@ -247,20 +259,14 @@ enum IntersectionScene {
 
     // MARK: - Buildings, trees and props
 
-    static func addBuilding(to root: Entity, name: String, asset: String, position: SIMD3<Float>,
-                            wall: UIColor, height: Float, footprint: Float = 0.17) {
-        let building = Entity()
+    static func addBuilding(to root: Entity, name: String, style: BuildingFactory.Style, position: SIMD3<Float>,
+                            width: Float, depth: Float, floors: Int, wall: UIColor, trim: UIColor,
+                            accent: UIColor, doorNormal: SIMD2<Float>) {
+        let building = BuildingFactory.make(style: style, width: width, depth: depth, floors: floors,
+                                            wall: wall, trim: trim, accent: accent, doorNormal: doorNormal)
         building.name = name
         building.position = position
-
-        let body = Entity()
-        body.name = "Body"
-        addBox(to: body, name: "Facade", size: [footprint, height, footprint], position: [0, height / 2, 0], color: wall)
-        addBox(to: body, name: "Roof", size: [footprint + 0.01, 0.010, footprint + 0.01], position: [0, height + 0.005, 0],
-               color: UIColor(red: 0.27, green: 0.29, blue: 0.31, alpha: 1))
-        building.addChild(body)
         root.addChild(building)
-        ModelAssetLoader.load(asset, into: body, fit: .footprint(footprint + 0.01))
     }
 
     static func addTree(to root: Entity, at position: SIMD3<Float>) {

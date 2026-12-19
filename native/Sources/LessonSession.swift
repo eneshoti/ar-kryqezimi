@@ -33,6 +33,14 @@ final class LessonSession: ObservableObject {
     @Published private(set) var driverView: String?
     @Published private(set) var hintToken = UUID()
     private(set) var hintNames: [String] = []
+    /// Last repositioning command from the adjust panel (buttons only, no finger gestures).
+    @Published private(set) var adjust: AdjustCommand?
+    @Published private(set) var adjustToken = UUID()
+
+    func sendAdjust(_ command: AdjustCommand) {
+        adjust = command
+        adjustToken = UUID()
+    }
 
     /// Called once when a lesson is completed: (lesson, stars 1...3).
     var onFinished: ((ARScenario, Int) -> Void)?
@@ -163,4 +171,12 @@ final class LessonSession: ObservableObject {
         messageIsError = false
         onFinished?(scenario, stars)
     }
+}
+
+
+enum AdjustCommand {
+    case forward, back, left, right
+    case rotateLeft, rotateRight, quarterTurn
+    case bigger, smaller
+    case faceMe
 }

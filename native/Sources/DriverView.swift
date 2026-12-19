@@ -23,7 +23,7 @@ final class DriverViewController {
         hide()
         guard let sourceVehicle = sourceRoot.findRecursively(named: name) else { return }
 
-        let view = ARView(frame: CGRect(x: 14, y: host.safeAreaInsets.top + 134, width: 184, height: 124),
+        let view = ARView(frame: CGRect(x: 14, y: host.safeAreaInsets.top + 134, width: 220, height: 148),
                           cameraMode: .nonAR, automaticallyConfigureSession: false)
         view.layer.cornerRadius = 14
         view.layer.masksToBounds = true
@@ -61,7 +61,9 @@ final class DriverViewController {
         }
         _ = sourceVehicle
 
-        let label = UILabel(frame: CGRect(x: 0, y: 124 - 22, width: 184, height: 22))
+        let label = UILabel(frame: CGRect(x: 0, y: 148 - 24, width: 220, height: 24))
+        label.autoresizingMask = [.flexibleWidth, .flexibleTop]
+        label.tag = 77
         label.text = "  " + (DriverViewController.titles[name] ?? "Pamja e shoferit")
         label.font = .systemFont(ofSize: 11, weight: .semibold)
         label.textColor = .white
@@ -84,16 +86,39 @@ final class DriverViewController {
     private func collect(source: Entity, copy: Entity) {
         for (s, c) in zip(source.children, copy.children) {
             pairs.append((s, c))
-            if !s.name.hasSuffix("_USDZ") { collect(source: s, copy: c) }
+            if !s.name.hasSuffix("_USDZ") && !s.name.hasPrefix("Building_") { collect(source: s, copy: c) }
         }
     }
 
     /// Called every frame: copies position, rotation and visibility from the real scene.
-    func mirror() {
-        guard pip != nil else { return }
+    func mirror(host: ARView? = nil, sceneRoot: Entity? = nil) {
+        guard let pip else { return }
+        if let host, let sceneRoot { float(pip, in: host, above: sceneRoot) }
         for pair in pairs {
             pair.copy.transform = pair.source.transform
             pair.copy.isEnabled = pair.source.isEnabled
         }
+    }
+}
+
+extension DriverViewController {
+    /// Keeps the driver's view standing upright (90°, facing the viewer) like a screen floating above the scene.
+    fileprivate func float(_ view: ARView, in host: ARView, above root: Entity) {
+        let centre = root.position(relativeTo: nil)
+        let scale = root.scale(relativeTo: nil).x
+        let cam = host.cameraTransform.matrix
+        let right = simd_normalize(SIMD3<Float>(cam.columns.0.x, 0, cam.columns.0.z))
+        let top = centre + SIMD3<Float>(0, 0.62 * scale, 0)
+        let edge = top + right * (0.30 * scale)
+        guard let p = host.project(top), let q = host.project(edge) else { return }
+        var width = CGFloat(abs(q.x - p.x)) * 2
+        width = min(max(width, 170), 300)
+        let height = width * 148 / 220
+        var x = CGFloat(p.x) - width / 2
+        var y = CGFloat(p.y) - height
+        let inset = host.safeAreaInsets
+        x = min(max(x, 8), host.bounds.width - width - 8)
+        y = min(max(y, inset.top + 150), host.bounds.height - height - 340)
+        view.frame = CGRect(x: x, y: y, width: width, height: height)
     }
 }

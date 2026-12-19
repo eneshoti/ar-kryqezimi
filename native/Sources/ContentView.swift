@@ -473,7 +473,7 @@ struct ContentView: View {
 
             VStack(spacing: 10) {
                 arTopBar
-                arLessonChips
+                if showAdjust && isPlaced { arAdjustCard }
                 Spacer()
                 if lesson.phase == .scanning { arScanCoach }
                 arPanel
@@ -488,6 +488,8 @@ struct ContentView: View {
         }
     }
 
+    @State private var showAdjust = false
+
     private var arTopBar: some View {
         VStack(spacing: 8) {
             HStack {
@@ -499,13 +501,25 @@ struct ContentView: View {
                 }
                 .accessibilityLabel("Mbyll AR")
                 Spacer()
-                HStack(spacing: 6) {
-                    Image(systemName: "bolt.fill").foregroundStyle(accent)
-                    Text("\(score) XP").font(.system(size: 12, weight: .bold, design: .rounded))
+                Menu {
+                    ForEach(ARScenario.allCases) { scenario in
+                        Button {
+                            lesson.select(scenario)
+                        } label: {
+                            let index = ARScenario.allCases.firstIndex(of: scenario) ?? 0
+                            Label(scenario.rawValue, systemImage: completedScenarioIndexes.contains(index) ? "checkmark.circle.fill" : "circle")
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(lesson.scenario.rawValue).font(.system(size: 12, weight: .bold))
+                        Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(height: 42)
+                    .background(.ultraThinMaterial, in: Capsule())
                 }
-                .padding(.horizontal, 14)
-                .frame(height: 42)
-                .background(.ultraThinMaterial, in: Capsule())
+                .accessibilityLabel("Zgjidh mësimin")
                 Spacer()
                 if isPlaced {
                     Image(systemName: lesson.environment.symbol)
@@ -521,6 +535,16 @@ struct ContentView: View {
                         .background(.ultraThinMaterial, in: Circle())
                 }
                 .accessibilityLabel(soundMuted ? "Ndiz tingullin" : "Fik tingullin")
+                if isPlaced {
+                    Button { withAnimation(.easeOut(duration: 0.2)) { showAdjust.toggle() } } label: {
+                        Image(systemName: "arrow.up.and.down.and.arrow.left.and.right")
+                            .font(.system(size: 14, weight: .bold))
+                            .frame(width: 42, height: 42)
+                            .foregroundStyle(showAdjust ? ink : .white)
+                            .background(showAdjust ? AnyShapeStyle(accent) : AnyShapeStyle(Material.ultraThinMaterial), in: Circle())
+                    }
+                    .accessibilityLabel("Rregullo pozicionin")
+                }
                 Button { replaceScene() } label: {
                     Image(systemName: "arrow.triangle.2.circlepath.camera")
                         .font(.system(size: 15, weight: .bold))
@@ -529,6 +553,7 @@ struct ContentView: View {
                 }
                 .accessibilityLabel("Vendos kryqëzimin sërish")
             }
+            if !isPlaced {
             HStack(spacing: 7) {
                 Circle().fill(isPlaced ? Color.green : Color.orange).frame(width: 7, height: 7)
                 Text(status)
@@ -539,37 +564,63 @@ struct ContentView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
             .background(.ultraThinMaterial, in: Capsule())
+            }
         }
         .padding(.horizontal, 18)
         .padding(.top, 8)
     }
 
-    private var arLessonChips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(ARScenario.allCases) { scenario in
-                    let isSelected = lesson.scenario == scenario
-                    let index = ARScenario.allCases.firstIndex(of: scenario) ?? 0
-                    Button {
-                        UISelectionFeedbackGenerator().selectionChanged()
-                        lesson.select(scenario)
-                    } label: {
-                        HStack(spacing: 5) {
-                            if completedScenarioIndexes.contains(index) {
-                                Image(systemName: "checkmark.circle.fill").font(.system(size: 11))
-                            }
-                            Text(scenario.rawValue).font(.system(size: 12, weight: .bold))
-                        }
-                        .foregroundStyle(isSelected ? ink : .white)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                        .background(isSelected ? AnyShapeStyle(accent) : AnyShapeStyle(Material.ultraThinMaterial), in: Capsule())
+    private var arAdjustCard: some View {
+        VStack(spacing: 10) {
+            HStack(alignment: .center, spacing: 18) {
+                VStack(spacing: 6) {
+                    adjustButton("chevron.up") { lesson.sendAdjust(.forward) }
+                    HStack(spacing: 6) {
+                        adjustButton("chevron.left") { lesson.sendAdjust(.left) }
+                        adjustButton("chevron.down") { lesson.sendAdjust(.back) }
+                        adjustButton("chevron.right") { lesson.sendAdjust(.right) }
                     }
-                    .buttonStyle(.plain)
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        adjustButton("rotate.left") { lesson.sendAdjust(.rotateLeft) }
+                        adjustButton("rotate.right") { lesson.sendAdjust(.rotateRight) }
+                        adjustButton("square.on.square") { lesson.sendAdjust(.quarterTurn) }
+                    }
+                    HStack(spacing: 6) {
+                        adjustButton("minus") { lesson.sendAdjust(.smaller) }
+                        adjustButton("plus") { lesson.sendAdjust(.bigger) }
+                        adjustButton("person.fill.viewfinder") { lesson.sendAdjust(.faceMe) }
+                    }
                 }
             }
-            .padding(.horizontal, 18)
+            HStack {
+                Text("Lëviz · Rrotullo (15°, 90°) · Madhësia · Kthe nga unë")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.7))
+                Spacer()
+                Button("Gati") { withAnimation { showAdjust = false } }
+                    .font(.system(size: 12, weight: .bold))
+                    .padding(.horizontal, 14).padding(.vertical, 7)
+                    .background(accent, in: Capsule())
+                    .foregroundStyle(ink)
+            }
         }
+        .padding(14)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
+        .padding(.horizontal, 18)
+        .transition(.opacity)
+    }
+
+    private func adjustButton(_ icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 15, weight: .bold))
+                .frame(width: 44, height: 40)
+                .background(Color.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+                .foregroundStyle(.white)
+        }
+        .buttonStyle(.plain)
     }
 
     private var arScanCoach: some View {
@@ -594,7 +645,7 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 12) {
             switch lesson.phase {
             case .scanning:
-                Text("Zgjidh një mësim lart, pastaj vendose kryqëzimin.")
+                Text("Zgjidh mësimin lart (menuja), pastaj prek tavolinën për ta vendosur kryqëzimin.")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.white.opacity(0.75))
             case .answering:
@@ -615,7 +666,7 @@ struct ContentView: View {
     private var arAnsweringPanel: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("MËSIMI · \(lesson.scenario.rawValue.uppercased())")
+                Text("HAPI \(min(lesson.accepted.count + 1, lesson.total)) NGA \(lesson.total) · \(lesson.scenario.rawValue.uppercased())")
                     .font(.system(size: 9, weight: .black))
                     .tracking(1.3)
                     .foregroundStyle(accent)
@@ -626,6 +677,10 @@ struct ContentView: View {
             }
             Text(lesson.scenario.prompt)
                 .font(.system(size: 14, weight: .semibold))
+                .fixedSize(horizontal: false, vertical: true)
+            Text(lesson.scenario.rule)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(accent)
                 .fixedSize(horizontal: false, vertical: true)
 
             HStack(spacing: 8) {
@@ -676,6 +731,10 @@ struct ContentView: View {
                 Text(lesson.stars == 3 ? "Perfekt!" : (lesson.stars == 2 ? "Mirë!" : "Provo për më shumë yje"))
                     .font(.system(size: 14, weight: .bold, design: .rounded))
             }
+            Text("Pse kështu?")
+                .font(.system(size: 10, weight: .black))
+                .tracking(1.2)
+                .foregroundStyle(accent)
             Text(lesson.scenario.explanation)
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(.white.opacity(0.85))

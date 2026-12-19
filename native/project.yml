@@ -22,8 +22,21 @@ targets:
         type: folder
         buildPhase: resources
 
+    # XcodeGen writes Info.plist from these properties on every `xcodegen generate`,
+    # so the plist can never drift from this file.
     info:
       path: Info.plist
+      properties:
+        CFBundleDisplayName: AR Kryqëzimi
+        CFBundleShortVersionString: "1.0"
+        CFBundleVersion: "1"
+        NSCameraUsageDescription: Kamera përdoret për të vendosur kryqëzimin virtual në ambientin real dhe për të njohur pengesat me LiDAR.
+        UILaunchScreen: {}
+        UIRequiredDeviceCapabilities:
+          - arkit
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        ITSAppUsesNonExemptEncryption: false
 
     settings:
       base:
@@ -31,6 +44,4 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_VERSION: "5.0"
         IPHONEOS_DEPLOYMENT_TARGET: "17.0"
-
-        GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_NSCameraUsageDescription: "Kamera përdoret për të vendosur kryqëzimin virtual në ambientin real dhe për të njohur pengesat me LiDAR."
+        GENERATE_INFOPLIST_FILE: NO

@@ -1,3 +1,5 @@
+> **WARNING (commercial use):** the license column is still empty. Do not ship or sell the app before every model's license is checked (many Sketchfab models are CC-BY or CC-BY-NC).
+
 # Burimet e jashtme
 
 Plotëso kolonën "Autori dhe licenca" nga faqja e secilit model në Sketchfab para dorëzimit. Mos e lër bosh.

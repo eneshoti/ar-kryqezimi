@@ -1,6 +1,6 @@
 workflows:
-  ios-native-unsigned:
-    name: AR Kryqezimi Native - unsigned iOS build
+  ios-native-ipa:
+    name: AR Kryqezimi Native - unsigned IPA (for Sideloadly)
     max_build_duration: 45
     instance_type: mac_mini_m2
 
@@ -17,88 +17,66 @@ workflows:
           cd native
           xcodegen generate --spec project.yml
 
-      - name: Compile unsigned iOS app
+      - name: Compile unsigned iOS app (Release)
         script: |
           cd native
           xcodebuild \
             -project ARKryqezimiNative.xcodeproj \
             -scheme ARKryqezimiNative \
-            -configuration Debug \
+            -configuration Release \
             -destination 'generic/platform=iOS' \
             -derivedDataPath DerivedData \
             CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
             build
 
       - name: Verify all 16 USDZ models in built app
         script: |
-          APP_PATH="native/DerivedData/Build/Products/Debug-iphoneos/ARKryqezimiNative.app"
+          APP_PATH="native/DerivedData/Build/Products/Release-iphoneos/ARKryqezimiNative.app"
           MODELS_PATH="$APP_PATH/Models"
           SOURCE_PATH="native/Resources/Models"
 
-          if [ ! -d "$APP_PATH" ]; then
-            echo "ERROR: Built app not found."
-            exit 1
-          fi
-
-          if [ ! -d "$SOURCE_PATH" ]; then
-            echo "ERROR: Source models directory is missing: $SOURCE_PATH"
-            exit 1
-          fi
-
-          if [ ! -d "$MODELS_PATH" ]; then
-            echo "ERROR: Models directory missing from app bundle."
-            exit 1
-          fi
+          [ -d "$APP_PATH" ] || { echo "ERROR: Built app not found."; exit 1; }
+          [ -d "$MODELS_PATH" ] || { echo "ERROR: Models directory missing from app bundle."; exit 1; }
 
           shopt -s nullglob
           SOURCE_MODELS=("$SOURCE_PATH"/*.usdz)
-          SOURCE_COUNT=${#SOURCE_MODELS[@]}
-
-          if [ "$SOURCE_COUNT" -ne 16 ]; then
-            echo "ERROR: Expected 16 source USDZ models, found $SOURCE_COUNT."
+          if [ "${#SOURCE_MODELS[@]}" -ne 16 ]; then
+            echo "ERROR: Expected 16 source USDZ models, found ${#SOURCE_MODELS[@]}."
             exit 1
           fi
 
           FAILED=0
-
           for SOURCE_MODEL in "${SOURCE_MODELS[@]}"; do
-            MODEL_NAME=$(basename "$SOURCE_MODEL")
-            BUNDLED_MODEL="$MODELS_PATH/$MODEL_NAME"
-
-            if [ ! -s "$BUNDLED_MODEL" ]; then
-              echo "ERROR: Missing or empty model in app bundle: $MODEL_NAME"
+            NAME=$(basename "$SOURCE_MODEL")
+            if [ ! -s "$MODELS_PATH/$NAME" ]; then
+              echo "ERROR: Missing or empty model in app bundle: $NAME"
               FAILED=1
             else
-              echo "SUCCESS: Verified $MODEL_NAME"
+              echo "SUCCESS: Verified $NAME"
             fi
           done
+          [ "$FAILED" -eq 0 ] || exit 1
 
-          if [ "$FAILED" -ne 0 ]; then
-            echo "ERROR: One or more USDZ models are missing."
-            exit 1
-          fi
-
-          echo "SUCCESS: All 16 USDZ models are bundled correctly."
-
-      - name: Verify camera permission in built app
+      - name: Verify Info.plist keys
         script: |
-          APP_PATH="native/DerivedData/Build/Products/Debug-iphoneos/ARKryqezimiNative.app"
-
-          if [ ! -d "$APP_PATH" ]; then
-            echo "ERROR: Built app not found."
-            exit 1
-          fi
-
-          echo "Checking: $APP_PATH/Info.plist"
-
+          APP_PATH="native/DerivedData/Build/Products/Release-iphoneos/ARKryqezimiNative.app"
           plutil -lint "$APP_PATH/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :NSCameraUsageDescription" "$APP_PATH/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :UILaunchScreen" "$APP_PATH/Info.plist"
 
-          /usr/libexec/PlistBuddy \
-            -c "Print :NSCameraUsageDescription" \
-            "$APP_PATH/Info.plist"
-
-          echo "SUCCESS: Camera permission exists in the built app."
+      - name: Package unsigned IPA
+        script: |
+          set -e
+          APP_PATH="native/DerivedData/Build/Products/Release-iphoneos/ARKryqezimiNative.app"
+          rm -rf native/ipa_build
+          mkdir -p native/ipa_build/Payload
+          cp -R "$APP_PATH" native/ipa_build/Payload/
+          (cd native/ipa_build && zip -qry ../ARKryqezimiNative.ipa Payload)
+          ls -lh native/ARKryqezimiNative.ipa
+          unzip -l native/ARKryqezimiNative.ipa | grep -c "Models/.*usdz"
 
     artifacts:
-      - native/DerivedData/Build/Products/Debug-iphoneos/*.app
-      - /tmp/xcodebuild_logs/*.log
+      - native/ARKryqezimiNative.ipa
+      - native/DerivedData/Build/Products/Release-iphoneos/*.app

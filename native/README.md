@@ -31,14 +31,19 @@ The learning content is based on the current Montenegrin road-safety law text re
 - ARKit horizontal plane detection and tap-to-place tabletop intersection are retained.
 - LiDAR scene reconstruction/depth can be requested on supported devices.
 - RealityKit mesh occlusion remains disabled because earlier device tests produced false clipping.
-- The AR scene is still a single procedural intersection prototype. The five learning scenarios are currently interactive theory scenarios; they are not yet five distinct AR scene variants.
-- Vehicle and pedestrian assets/animations are not yet integrated.
+- Each of the five lessons now has its own AR layout and a looping animation (right-hand traffic, priority from the right, left turn, STOP, pedestrians, traffic-light phases). Layout and timing are verified by reading the code only: check them on a real iPhone.
+- Vehicles and buildings use the bundled USDZ models; pedestrians are procedural figures (no rigged model yet).
 - Progress is stored locally on the device; there is no account or cloud sync.
 
 ## Requirements
 - iOS 17.0+ and an ARKit-capable iPhone.
 - LiDAR depth features require a LiDAR-capable device such as iPhone 17 Pro Max.
 - Build from Windows through the configured Codemagic macOS workflow, or with Xcode on macOS.
+
+## Build the IPA (Windows + Codemagic + Sideloadly)
+1. Push to GitHub, run the `ios-native-ipa` workflow in Codemagic.
+2. Download `ARKryqezimiNative.ipa` from the build artifacts.
+3. Install it with Sideloadly (Apple ID). On the iPhone enable Developer Mode (Settings > Privacy & Security) and trust the developer profile.
 
 ## Build locally on macOS
 

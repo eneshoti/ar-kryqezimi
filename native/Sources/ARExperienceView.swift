@@ -122,7 +122,7 @@ struct ARExperienceView: UIViewRepresentable {
         var lastResetID = UUID()
         private var placedAnchor: AnchorEntity?
         private var placedScene: Entity?
-        private var pinchStartScale: Float = 0.65
+        private var pinchStartScale: Float = 0.90
         private var isDraggingPlacedScene = false
         private var rotationStartOrientation = simd_quatf(angle: 0, axis: [0, 1, 0])
         private let minimumSceneScale: Float = 0.45
@@ -141,7 +141,6 @@ struct ARExperienceView: UIViewRepresentable {
         func applySelectedScenario() {
             guard let placedScene else { return }
             selectedScenario.apply(to: placedScene)
-            status.wrappedValue = selectedScenario.subtitle
         }
 
         func updateStatusForCapabilities() {
@@ -317,8 +316,8 @@ struct ARExperienceView: UIViewRepresentable {
             arView.scene.addAnchor(anchor)
             placedAnchor = anchor
             placedScene = intersection
-            intersection.scale = SIMD3<Float>(repeating: 0.65)
-            pinchStartScale = 0.65
+            intersection.scale = SIMD3<Float>(repeating: 0.90)
+            pinchStartScale = 0.90
             isPlaced.wrappedValue = true
             status.wrappedValue = selectedScenario.subtitle + (hasLiDARMesh
                 ? " · Kryqëzimi u vendos në sipërfaqe."

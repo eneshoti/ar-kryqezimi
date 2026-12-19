@@ -320,11 +320,9 @@ struct ARExperienceView: UIViewRepresentable {
             intersection.scale = SIMD3<Float>(repeating: 0.65)
             pinchStartScale = 0.65
             isPlaced.wrappedValue = true
-            status.wrappedValue = selectedScenario.subtitle
-
-            status.wrappedValue = hasLiDARMesh
-                ? "Kryqëzimi u vendos në sipërfaqe. Kontrollo stabilitetin duke lëvizur ngadalë telefonin."
-                : "Kryqëzimi u vendos. Kontrollo stabilitetin duke lëvizur ngadalë telefonin."
+            status.wrappedValue = selectedScenario.subtitle + (hasLiDARMesh
+                ? " · Kryqëzimi u vendos në sipërfaqe."
+                : " · Kryqëzimi u vendos; LiDAR mesh nuk është i disponueshëm.")
         }
 
         @objc func handlePinch(_ recognizer: UIPinchGestureRecognizer) {

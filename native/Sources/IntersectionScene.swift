@@ -153,6 +153,7 @@ enum IntersectionScene {
         root.addChild(pole)
 
         let head = Entity()
+        head.name = "TrafficSignal"
         head.position = position + SIMD3<Float>(0, 0.125, 0)
         head.orientation = simd_quatf(angle: rotation, axis: [0, 1, 0])
         let housing = ModelEntity(mesh: .generateBox(size: [0.026, 0.064, 0.018]),
@@ -166,7 +167,9 @@ enum IntersectionScene {
         for (index, color) in lensColors.enumerated() {
             let lens = ModelEntity(mesh: .generateSphere(radius: 0.006),
                                    materials: [SimpleMaterial(color: color, isMetallic: false)])
+            lens.name = ["SignalRed", "SignalAmber", "SignalGreen"][index]
             lens.position = [0, 0.021 - Float(index) * 0.021, -0.011]
+            lens.isEnabled = index == 0
             head.addChild(lens)
         }
         root.addChild(head)
@@ -179,6 +182,7 @@ enum IntersectionScene {
         root.addChild(pole)
 
         let sign = Entity()
+        sign.name = "StopSign"
         sign.position = position + SIMD3<Float>(0, 0.105, 0)
         sign.orientation = simd_quatf(angle: rotation, axis: [0, 1, 0])
         let red = ModelEntity(mesh: .generateBox(size: [0.052, 0.052, 0.006]),

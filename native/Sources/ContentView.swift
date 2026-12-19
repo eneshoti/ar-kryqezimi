@@ -473,6 +473,7 @@ struct ContentView: View {
                             ForEach(ARScenario.allCases) { scenario in
                                 Button {
                                     selectedARScenario = scenario
+                                    status = scenario.subtitle
                                     selectedARAnswer = nil
                                     hasSubmittedARAnswer = false
                                 } label: {

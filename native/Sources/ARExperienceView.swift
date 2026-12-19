@@ -106,6 +106,7 @@ struct ARExperienceView: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ uiView: ARView, coordinator: Coordinator) {
+        coordinator.stopLesson()
         uiView.session.delegate = nil
         uiView.session.pause()
     }
@@ -122,11 +123,12 @@ struct ARExperienceView: UIViewRepresentable {
         private var placedAnchor: AnchorEntity?
         private var placedScene: Entity?
         private var lastAppliedScenario: ARScenario?
-        private var pinchStartScale: Float = 0.90
+        private var lessonTask: Task<Void, Never>?
+        private var pinchStartScale: Float = 0.60
         private var isDraggingPlacedScene = false
         private var rotationStartOrientation = simd_quatf(angle: 0, axis: [0, 1, 0])
-        private let minimumSceneScale: Float = 0.45
-        private let maximumSceneScale: Float = 2.5
+        private let minimumSceneScale: Float = 0.25
+        private let maximumSceneScale: Float = 2.0
         private var meshAnchorIDs = Set<UUID>()
         // Shared depth snapshot for the upcoming GPU occlusion pass.
         private let depthFrameStore = RealWorldDepthFrameStore()
@@ -143,6 +145,23 @@ struct ARExperienceView: UIViewRepresentable {
             guard lastAppliedScenario != scenario, let placedScene else { return }
             scenario.apply(to: placedScene)
             lastAppliedScenario = scenario
+            restartLesson()
+        }
+
+        /// (Re)starts the looping traffic animation of the selected lesson on the placed scene.
+        private func restartLesson() {
+            lessonTask?.cancel()
+            lessonTask = nil
+            guard let placedScene else { return }
+            let scenario = selectedScenario
+            lessonTask = Task { @MainActor in
+                await scenario.play(on: placedScene)
+            }
+        }
+
+        func stopLesson() {
+            lessonTask?.cancel()
+            lessonTask = nil
         }
 
         func updateStatusForCapabilities() {
@@ -319,8 +338,9 @@ struct ARExperienceView: UIViewRepresentable {
             arView.scene.addAnchor(anchor)
             placedAnchor = anchor
             placedScene = intersection
-            intersection.scale = SIMD3<Float>(repeating: 0.90)
-            pinchStartScale = 0.90
+            intersection.scale = SIMD3<Float>(repeating: 0.60)
+            pinchStartScale = 0.60
+            restartLesson()
             isPlaced.wrappedValue = true
             status.wrappedValue = selectedScenario.subtitle + (hasLiDARMesh
                 ? " · Kryqëzimi u vendos në sipërfaqe."
@@ -427,6 +447,7 @@ struct ARExperienceView: UIViewRepresentable {
         }
 
         func removePlacedScene() {
+            stopLesson()
             placedAnchor?.removeFromParent()
             placedAnchor = nil
             placedScene = nil

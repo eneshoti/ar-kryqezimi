@@ -500,6 +500,15 @@ struct ContentView: View {
                             guard !hasSubmittedARAnswer else { return }
                             selectedARAnswer = index
                             hasSubmittedARAnswer = true
+                            if index == selectedARScenario.correctIndex,
+                               let scenarioIndex = ARScenario.allCases.firstIndex(of: selectedARScenario) {
+                                let completed = Set(completedIDs.split(separator: ",").compactMap { Int($0) })
+                                if !completed.contains(scenarioIndex) {
+                                    score += 10
+                                    totalCorrectAnswers += 1
+                                    completedIDs = (completed.union([scenarioIndex]).sorted().map(String.init)).joined(separator: ",")
+                                }
+                            }
                         } label: {
                             HStack(spacing: 8) {
                                 Text(["A", "B", "C"][index])

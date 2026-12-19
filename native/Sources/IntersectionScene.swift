@@ -124,6 +124,15 @@ enum IntersectionScene {
                position: [0, size.y + 0.006, 0], color: UIColor(red: 0.27, green: 0.29, blue: 0.31, alpha: 1))
         building.position = SIMD3<Float>(position.x, 0.012, position.z)
         root.addChild(building)
+
+        let assetName: String
+        switch name {
+        case "CornerBuildingNW": assetName = "apartment"
+        case "CornerBuildingNE": assetName = "shop"
+        case "CornerBuildingSW": assetName = "house"
+        default: assetName = "icecream"
+        }
+        ModelAssetLoader.loadBuilding(named: assetName, into: building, targetFootprint: min(size.x, size.z) * 0.92)
     }
 
     private static func addWindows(to root: Entity, x: Float, z: Float, color: UIColor) {

@@ -1,4 +1,3 @@
-
 name: ARKryqezimiNative
 
 options:
@@ -18,12 +17,10 @@ targets:
 
     sources:
       - path: Sources
-      # Copy only the first-phase asset while preserving Bundle.main/Models/kiri.usdz.
-      - path: Resources/Models/kiri.usdz
-        buildPhase:
-          copyFiles:
-            destination: resources
-            subpath: Models
+      # Bundle all USDZ assets under Bundle.main/Models/.
+      - path: Resources/Models
+        type: folder
+        buildPhase: resources
 
     info:
       path: Info.plist

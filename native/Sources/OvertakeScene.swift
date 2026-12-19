@@ -165,7 +165,7 @@ enum OvertakeScene {
                                     ("OvertakeWait", "PRIT", UIColor(red: 0.92, green: 0.22, blue: 0.18, alpha: 1))] {
             let group = Entity()
             group.name = name
-            let plate = ModelEntity(mesh: .generateBox(size: [0.085, 0.036, 0.006], cornerRadius: 0.008),
+            let plate = ModelEntity(mesh: .generateBox(size: [0.085, 0.036, 0.006], cornerRadius: 0.0025),
                                     materials: [UnlitMaterial(color: color)])
             group.addChild(plate)
             let mesh = MeshResource.generateText(text, extrusionDepth: 0.002,

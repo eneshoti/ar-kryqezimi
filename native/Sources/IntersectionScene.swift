@@ -85,22 +85,26 @@ enum IntersectionScene {
 
         // Four vehicles approaching from different directions.
         let redCar = makeCar(color: UIColor(red: 0.82, green: 0.12, blue: 0.10, alpha: 1))
+        redCar.name = "Vehicle_West"
         redCar.position = [-0.315, 0.014, -0.075]
         redCar.orientation = simd_quatf(angle: .pi / 2, axis: [0, 1, 0])
         root.addChild(redCar)
         ModelAssetLoader.loadKiri(into: redCar)
 
         let blueCar = makeCar(color: UIColor(red: 0.10, green: 0.34, blue: 0.78, alpha: 1))
+        blueCar.name = "Vehicle_East"
         blueCar.position = [0.315, 0.014, 0.075]
         blueCar.orientation = simd_quatf(angle: -.pi / 2, axis: [0, 1, 0])
         root.addChild(blueCar)
 
         let yellowCar = makeCar(color: UIColor(red: 0.92, green: 0.62, blue: 0.08, alpha: 1))
+        yellowCar.name = "Vehicle_North"
         yellowCar.position = [0.075, 0.014, -0.315]
         yellowCar.orientation = simd_quatf(angle: 0, axis: [0, 1, 0])
         root.addChild(yellowCar)
 
         let whiteCar = makeCar(color: UIColor(white: 0.88, alpha: 1))
+        whiteCar.name = "Vehicle_South"
         whiteCar.position = [-0.075, 0.014, 0.315]
         whiteCar.orientation = simd_quatf(angle: .pi, axis: [0, 1, 0])
         root.addChild(whiteCar)
@@ -193,17 +197,21 @@ enum IntersectionScene {
         let skin = SimpleMaterial(color: UIColor(red: 0.78, green: 0.58, blue: 0.43, alpha: 1), isMetallic: false)
         let legs = SimpleMaterial(color: UIColor(white: 0.12, alpha: 1), isMetallic: false)
 
+        let person = Entity()
+        person.name = "Pedestrian_\(Int(abs(position.x * 1000)))_\(Int(abs(position.z * 1000)))"
         let body = ModelEntity(mesh: .generateBox(size: [0.018, 0.042, 0.014]), materials: [bodyMaterial])
         body.position = position + SIMD3<Float>(0, 0.043, 0)
-        root.addChild(body)
+        person.addChild(body)
         let head = ModelEntity(mesh: .generateSphere(radius: 0.012), materials: [skin])
-        head.position = position + SIMD3<Float>(0, 0.073, 0)
-        root.addChild(head)
+        head.position = [0, 0.073, 0]
+        person.addChild(head)
         for side: Float in [-1, 1] {
             let leg = ModelEntity(mesh: .generateBox(size: [0.006, 0.025, 0.008]), materials: [legs])
-            leg.position = position + SIMD3<Float>(side * 0.005, 0.012, 0)
-            root.addChild(leg)
+            leg.position = [side * 0.005, 0.012, 0]
+            person.addChild(leg)
         }
+        person.position = position
+        root.addChild(person)
     }
 
     private static func makeCar(color: UIColor) -> Entity {

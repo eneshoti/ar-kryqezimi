@@ -8,9 +8,29 @@ struct VehicleSpec {
     let asset: String
     /// Target length of the 3D model inside the miniature scene (metres).
     let length: Float
-    let start: SIMD3<Float>
+    let halfWidth: Float
     /// Horizontal heading (x, z) of the vehicle's front.
     let heading: SIMD2<Float>
+    /// Lane coordinate: z for east-west vehicles, x for north-south vehicles.
+    let lateral: Float
+
+    /// Waiting position: front bumper just behind the stop line.
+    var waitPosition: SIMD3<Float> {
+        let back = IntersectionScene.stopLineDistance + 0.012 + length / 2
+        if heading.x != 0 {
+            return SIMD3<Float>(-heading.x * back, IntersectionScene.groundY, lateral)
+        }
+        return SIMD3<Float>(lateral, IntersectionScene.groundY, -heading.y * back)
+    }
+
+    /// Where the vehicle ends up after driving straight through the junction.
+    var exitPosition: SIMD3<Float> {
+        let out: Float = 0.46
+        if heading.x != 0 {
+            return SIMD3<Float>(heading.x * out, IntersectionScene.groundY, lateral)
+        }
+        return SIMD3<Float>(lateral, IntersectionScene.groundY, heading.y * out)
+    }
 }
 
 /// Miniature tabletop city intersection. All dimensions are in scene metres (1.0 × 1.0 m footprint).
@@ -20,16 +40,17 @@ enum IntersectionScene {
     static let laneOffset: Float = 0.075
     static let stopLineDistance: Float = 0.215
     static let crosswalkDistance: Float = 0.18
+    static let mint = UIColor(red: 0.23, green: 0.82, blue: 0.66, alpha: 1)
 
     static let vehicleSpecs: [VehicleSpec] = [
-        VehicleSpec(name: "Vehicle_West", asset: "kiri", length: 0.185,
-                    start: [-0.40, groundY, laneOffset], heading: [1, 0]),
-        VehicleSpec(name: "Vehicle_East", asset: "jeep", length: 0.20,
-                    start: [0.40, groundY, -laneOffset], heading: [-1, 0]),
-        VehicleSpec(name: "Vehicle_North", asset: "tata", length: 0.23,
-                    start: [-laneOffset, groundY, -0.34], heading: [0, 1]),
-        VehicleSpec(name: "Vehicle_South", asset: "zuk", length: 0.19,
-                    start: [laneOffset, groundY, 0.40], heading: [0, -1])
+        VehicleSpec(name: "Vehicle_West", asset: "kiri", length: 0.185, halfWidth: 0.040,
+                    heading: [1, 0], lateral: laneOffset),
+        VehicleSpec(name: "Vehicle_East", asset: "jeep", length: 0.20, halfWidth: 0.046,
+                    heading: [-1, 0], lateral: -laneOffset),
+        VehicleSpec(name: "Vehicle_North", asset: "tata", length: 0.23, halfWidth: 0.024,
+                    heading: [0, 1], lateral: -laneOffset),
+        VehicleSpec(name: "Vehicle_South", asset: "zuk", length: 0.19, halfWidth: 0.046,
+                    heading: [0, -1], lateral: laneOffset)
     ]
 
     static func spec(named name: String) -> VehicleSpec? {
@@ -102,9 +123,9 @@ enum IntersectionScene {
         }
 
         // Pedestrians crossing the west crosswalk (visible only in the pedestrian lesson).
-        addPedestrian(to: root, name: "Pedestrian_A", position: [-0.17, 0.012, -0.19], heading: [0, 1],
+        addPedestrian(to: root, name: "Pedestrian_A", position: [-0.17, 0.014, -0.19], heading: [0, 1],
                       shirt: UIColor(red: 0.15, green: 0.42, blue: 0.78, alpha: 1))
-        addPedestrian(to: root, name: "Pedestrian_B", position: [-0.19, 0.012, 0.19], heading: [0, -1],
+        addPedestrian(to: root, name: "Pedestrian_B", position: [-0.19, 0.014, 0.19], heading: [0, -1],
                       shirt: UIColor(red: 0.85, green: 0.30, blue: 0.20, alpha: 1))
 
         addSun(to: root)
@@ -286,23 +307,75 @@ enum IntersectionScene {
     private static func addVehicle(to root: Entity, spec: VehicleSpec) {
         let vehicle = Entity()
         vehicle.name = spec.name
-        vehicle.position = spec.start
+        vehicle.position = spec.waitPosition
         vehicle.orientation = orientation(heading: spec.heading)
 
         let body = makeCar(color: fallbackColor(for: spec.name))
         body.name = "Body"
         vehicle.addChild(body)
 
-        // Mint plate under the learner's own vehicle; enabled per lesson.
-        let marker = ModelEntity(mesh: .generateBox(size: [0.11, 0.002, spec.length + 0.03], cornerRadius: 0.001),
-                                 materials: [UnlitMaterial(color: UIColor(red: 0.23, green: 0.82, blue: 0.66, alpha: 1))])
-        marker.name = "YouMarker"
-        marker.position = [0, 0.0012, 0]
-        marker.isEnabled = false
-        vehicle.addChild(marker)
+        // Selection frame shown while the learner may tap this vehicle.
+        let ring = makeRing(width: 0.13, length: spec.length + 0.04)
+        ring.name = "TapRing"
+        ring.position = [0, 0.0012, 0]
+        ring.isEnabled = false
+        vehicle.addChild(ring)
+
+        // Blinking turn signal on the left side (used by the left-turn lesson).
+        let blinker = Entity()
+        blinker.name = "Blinker"
+        blinker.isEnabled = false
+        for z: Float in [-spec.length / 2 + 0.012, spec.length / 2 - 0.012] {
+            let lamp = ModelEntity(mesh: .generateSphere(radius: 0.0075),
+                                   materials: [UnlitMaterial(color: UIColor(red: 1.0, green: 0.62, blue: 0.05, alpha: 1))])
+            lamp.position = [-spec.halfWidth - 0.002, 0.032, z]
+            blinker.addChild(lamp)
+        }
+        vehicle.addChild(blinker)
+
+        // Generous invisible touch target: the models are tiny on a phone screen.
+        let touchBox = ShapeResource.generateBox(size: [0.13, 0.09, spec.length + 0.04])
+            .offsetBy(translation: [0, 0.045, 0])
+        vehicle.components.set(CollisionComponent(shapes: [touchBox]))
 
         root.addChild(vehicle)
         ModelAssetLoader.load(spec.asset, into: body, fit: .length(spec.length))
+    }
+
+    /// Four thin bars forming a rectangular frame lying flat on the road.
+    static func makeRing(width: Float, length: Float) -> Entity {
+        let ring = Entity()
+        let thickness: Float = 0.004
+        let material = UnlitMaterial(color: mint)
+        let bars: [(SIMD3<Float>, SIMD3<Float>)] = [
+            (SIMD3<Float>(width, 0.0016, thickness), SIMD3<Float>(0, 0, length / 2)),
+            (SIMD3<Float>(width, 0.0016, thickness), SIMD3<Float>(0, 0, -length / 2)),
+            (SIMD3<Float>(thickness, 0.0016, length), SIMD3<Float>(width / 2, 0, 0)),
+            (SIMD3<Float>(thickness, 0.0016, length), SIMD3<Float>(-width / 2, 0, 0))
+        ]
+        for (size, position) in bars {
+            let bar = ModelEntity(mesh: .generateBox(size: size), materials: [material])
+            bar.position = position
+            ring.addChild(bar)
+        }
+        return ring
+    }
+
+    /// Numbered badge that floats above an entity once the learner has chosen it.
+    /// Its +Z face carries the number; the AR coordinator keeps that face turned to the camera.
+    static func makeBadge(number: Int) -> Entity {
+        let badge = Entity()
+        badge.name = "Badge"
+        let disc = ModelEntity(mesh: .generateSphere(radius: 0.017), materials: [UnlitMaterial(color: mint)])
+        disc.scale = [1, 1, 0.4]
+        badge.addChild(disc)
+        let textMesh = MeshResource.generateText("\(number)", extrusionDepth: 0.002,
+                                                 font: .systemFont(ofSize: 0.022, weight: .heavy))
+        let text = ModelEntity(mesh: textMesh, materials: [UnlitMaterial(color: UIColor(white: 0.05, alpha: 1))])
+        let bounds = textMesh.bounds
+        text.position = [-bounds.center.x, -bounds.center.y, 0.0072]
+        badge.addChild(text)
+        return badge
     }
 
     private static func fallbackColor(for name: String) -> UIColor {
@@ -339,6 +412,13 @@ enum IntersectionScene {
             arm.position = [side * 0.0135, 0.046, 0]
             person.addChild(arm)
         }
+        let ring = makeRing(width: 0.055, length: 0.055)
+        ring.name = "TapRing"
+        ring.position = [0, 0.0012, 0]
+        ring.isEnabled = false
+        person.addChild(ring)
+        let touchBox = ShapeResource.generateBox(size: [0.07, 0.11, 0.07]).offsetBy(translation: [0, 0.055, 0])
+        person.components.set(CollisionComponent(shapes: [touchBox]))
         root.addChild(person)
     }
 

@@ -7,9 +7,7 @@ struct ContentView: View {
     @State private var depthDiagnosticStatus = "Duke përgatitur Metal dhe LiDAR…"
     @State private var status = "Lëviz telefonin ngadalë për të skanuar sipërfaqen."
     @State private var isPlaced = false
-    @State private var selectedARScenario: ARScenario = .priority
-    @State private var selectedARAnswer: Int?
-    @State private var hasSubmittedARAnswer = false
+    @StateObject private var lesson = LessonSession()
     @State private var resetID = UUID()
     @State private var selectedAnswer: Int?
     @State private var hasAnswered = false
@@ -416,163 +414,271 @@ struct ContentView: View {
         }
     }
 
+    private var completedScenarioIndexes: Set<Int> {
+        Set(completedIDs.split(separator: ",").compactMap { Int($0) })
+    }
+
+    private func recordLessonResult(_ scenario: ARScenario, stars: Int) {
+        guard let index = ARScenario.allCases.firstIndex(of: scenario) else { return }
+        let completed = completedScenarioIndexes
+        guard !completed.contains(index) else { return }
+        score += stars * 10
+        totalCorrectAnswers += 1
+        completedIDs = completed.union([index]).sorted().map(String.init).joined(separator: ",")
+    }
+
+    private func leaveAR() {
+        isARActive = false
+        isPlaced = false
+        lesson.setPlaced(false)
+    }
+
+    private func replaceScene() {
+        resetID = UUID()
+        isPlaced = false
+        lesson.setPlaced(false)
+        status = "Skanimi u rifillua. Drejtoje kamerën te një sipërfaqe e sheshtë."
+    }
+
+    private func nextLesson() {
+        let all = ARScenario.allCases
+        guard let index = all.firstIndex(of: lesson.scenario) else { return }
+        lesson.select(all[(index + 1) % all.count])
+    }
+
     private var arExperience: some View {
-        ZStack(alignment: .top) {
-            ARExperienceView(resetID: resetID, status: $status, isPlaced: $isPlaced, selectedScenario: $selectedARScenario)
+        ZStack {
+            ARExperienceView(resetID: resetID, status: $status, isPlaced: $isPlaced, session: lesson)
                 .ignoresSafeArea()
 
-            VStack(spacing: 12) {
-                HStack {
-                    Button {
-                        isARActive = false
-                    } label: {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 15, weight: .bold))
-                            .frame(width: 42, height: 42)
-                            .background(.ultraThinMaterial, in: Circle())
-                    }
-                    Spacer()
-                    VStack(spacing: 3) {
-                        Text("LABORATORI AR")
-                            .font(.system(size: 11, weight: .black))
-                            .tracking(1.4)
-                        Text("REALITYKIT · LIDAR")
-                            .font(.system(size: 8, weight: .bold))
-                            .tracking(1.2)
-                            .foregroundStyle(.white.opacity(0.55))
-                    }
-                    Spacer()
-                    Circle()
-                        .fill(isPlaced ? Color.green : Color.orange)
-                        .frame(width: 9, height: 9)
-                        .padding(16)
-                        .background(.ultraThinMaterial, in: Circle())
-                }
-                .padding(.horizontal, 18)
-                .padding(.top, 8)
-
-                HStack(spacing: 10) {
-                    Image(systemName: isPlaced ? "checkmark.circle.fill" : "viewfinder")
-                        .foregroundStyle(isPlaced ? .green : accent)
-                    Text(status)
-                        .font(.system(size: 12, weight: .medium))
-                        .lineSpacing(3)
-                    Spacer(minLength: 0)
-                }
-                .padding(15)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18))
-                .padding(.horizontal, 18)
+            // Soft top and bottom shading keeps the HUD readable over any camera image.
+            VStack(spacing: 0) {
+                LinearGradient(colors: [.black.opacity(0.55), .clear], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 170)
                 Spacer()
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("ZGJIDH SKENARIN AR")
-                        .font(.system(size: 9, weight: .black))
-                        .tracking(1.3)
-                        .foregroundStyle(accent)
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(ARScenario.allCases) { scenario in
-                                Button {
-                                    selectedARScenario = scenario
-                                    status = scenario.subtitle
-                                    selectedARAnswer = nil
-                                    hasSubmittedARAnswer = false
-                                } label: {
-                                    Text(scenario.rawValue)
-                                        .font(.system(size: 11, weight: .bold))
-                                        .foregroundStyle(selectedARScenario == scenario ? ink : .white)
-                                        .padding(.horizontal, 13)
-                                        .padding(.vertical, 10)
-                                        .background(selectedARScenario == scenario ? accent : Color.white.opacity(0.12), in: Capsule())
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-                }
-                .padding(.horizontal, 18)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(selectedARScenario.question)
-                        .font(.system(size: 12, weight: .bold))
-                        .fixedSize(horizontal: false, vertical: true)
-                    ForEach(selectedARScenario.answers.indices, id: \.self) { index in
-                        let answer = selectedARScenario.answers[index]
-                        Button {
-                            guard !hasSubmittedARAnswer else { return }
-                            selectedARAnswer = index
-                            hasSubmittedARAnswer = true
-                            if index == selectedARScenario.correctIndex,
-                               let scenarioIndex = ARScenario.allCases.firstIndex(of: selectedARScenario) {
-                                let completed = Set(completedIDs.split(separator: ",").compactMap { Int($0) })
-                                if !completed.contains(scenarioIndex) {
-                                    score += 10
-                                    totalCorrectAnswers += 1
-                                    completedIDs = (completed.union([scenarioIndex]).sorted().map(String.init)).joined(separator: ",")
-                                }
-                            }
-                        } label: {
-                            HStack(spacing: 8) {
-                                Text(["A", "B", "C"][index])
-                                    .font(.system(size: 10, weight: .black))
-                                    .frame(width: 22, height: 22)
-                                    .background(Color.white.opacity(0.12), in: Circle())
-                                Text(answer)
-                                    .font(.system(size: 10, weight: .medium))
-                                    .multilineTextAlignment(.leading)
-                                Spacer(minLength: 0)
-                                if hasSubmittedARAnswer && selectedARAnswer == index {
-                                    Image(systemName: index == selectedARScenario.correctIndex ? "checkmark.circle.fill" : "xmark.circle.fill")
-                                        .foregroundStyle(index == selectedARScenario.correctIndex ? .green : .red)
-                                }
-                            }
-                            .padding(9)
-                            .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 11))
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(hasSubmittedARAnswer || !isPlaced)
-                    }
-                    if hasSubmittedARAnswer {
-                        Text(selectedARAnswer == selectedARScenario.correctIndex ? "Saktë. " + selectedARScenario.explanation : "Jo saktë. Përgjigjja e saktë: " + selectedARScenario.answers[selectedARScenario.correctIndex] + ". " + selectedARScenario.explanation)
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(selectedARAnswer == selectedARScenario.correctIndex ? .green : .orange)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Button("Provo përsëri") {
-                            selectedARAnswer = nil
-                            hasSubmittedARAnswer = false
-                        }
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(accent)
-                    } else if !isPlaced {
-                        Text("Vendose fillimisht kryqëzimin në një sipërfaqe.")
-                            .font(.system(size: 9))
-                            .foregroundStyle(.white.opacity(0.55))
-                    }
-                }
-                .padding(12)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
-                .padding(.horizontal, 18)
-                HStack(spacing: 12) {
-                    Label(isPlaced ? "Kryqëzimi gati" : "Skanimi aktiv", systemImage: "sensor")
-                        .font(.system(size: 11, weight: .semibold))
-                    Spacer()
-                    Button {
-                        resetID = UUID()
-                        isPlaced = false
-                        status = "Skanimi u rifillua. Drejtoje kamerën te një sipërfaqe e sheshtë."
-                    } label: {
-                        Label("Rivendos", systemImage: "arrow.counterclockwise")
-                            .font(.system(size: 11, weight: .bold))
-                            .padding(.horizontal, 13)
-                            .padding(.vertical, 10)
-                            .background(accent, in: Capsule())
-                            .foregroundStyle(ink)
-                    }
-                }
-                .padding(15)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18))
-                .padding(.horizontal, 18)
-                .padding(.bottom, 12)
+                LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 300)
+            }
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+
+            VStack(spacing: 10) {
+                arTopBar
+                arLessonChips
+                Spacer()
+                if lesson.phase == .scanning { arScanCoach }
+                arPanel
             }
         }
+        .onAppear {
+            isPlaced = false
+            lesson.setPlaced(false)
+            lesson.onFinished = { scenario, stars in
+                recordLessonResult(scenario, stars: stars)
+            }
+        }
+    }
+
+    private var arTopBar: some View {
+        VStack(spacing: 8) {
+            HStack {
+                Button { leaveAR() } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 15, weight: .bold))
+                        .frame(width: 42, height: 42)
+                        .background(.ultraThinMaterial, in: Circle())
+                }
+                .accessibilityLabel("Mbyll AR")
+                Spacer()
+                HStack(spacing: 6) {
+                    Image(systemName: "bolt.fill").foregroundStyle(accent)
+                    Text("\(score) XP").font(.system(size: 12, weight: .bold, design: .rounded))
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 42)
+                .background(.ultraThinMaterial, in: Capsule())
+                Spacer()
+                Button { replaceScene() } label: {
+                    Image(systemName: "arrow.triangle.2.circlepath.camera")
+                        .font(.system(size: 15, weight: .bold))
+                        .frame(width: 42, height: 42)
+                        .background(.ultraThinMaterial, in: Circle())
+                }
+                .accessibilityLabel("Vendos kryqëzimin sërish")
+            }
+            HStack(spacing: 7) {
+                Circle().fill(isPlaced ? Color.green : Color.orange).frame(width: 7, height: 7)
+                Text(status)
+                    .font(.system(size: 11, weight: .medium))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(.ultraThinMaterial, in: Capsule())
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, 8)
+    }
+
+    private var arLessonChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(ARScenario.allCases) { scenario in
+                    let isSelected = lesson.scenario == scenario
+                    let index = ARScenario.allCases.firstIndex(of: scenario) ?? 0
+                    Button {
+                        UISelectionFeedbackGenerator().selectionChanged()
+                        lesson.select(scenario)
+                    } label: {
+                        HStack(spacing: 5) {
+                            if completedScenarioIndexes.contains(index) {
+                                Image(systemName: "checkmark.circle.fill").font(.system(size: 11))
+                            }
+                            Text(scenario.rawValue).font(.system(size: 12, weight: .bold))
+                        }
+                        .foregroundStyle(isSelected ? ink : .white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(isSelected ? AnyShapeStyle(accent) : AnyShapeStyle(Material.ultraThinMaterial), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 18)
+        }
+    }
+
+    private var arScanCoach: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "viewfinder")
+                .font(.system(size: 44, weight: .light))
+                .foregroundStyle(accent)
+            Text("Drejtoje kamerën nga një tavolinë")
+                .font(.system(size: 15, weight: .bold, design: .rounded))
+            Text("Lëvize telefonin ngadalë. Kur sipërfaqja njihet, prek ekranin për ta vendosur kryqëzimin.")
+                .font(.system(size: 12))
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.white.opacity(0.75))
+                .padding(.horizontal, 36)
+        }
+        .padding(.bottom, 14)
+        .transition(.opacity)
+    }
+
+    @ViewBuilder
+    private var arPanel: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            switch lesson.phase {
+            case .scanning:
+                Text("Zgjidh një mësim lart, pastaj vendose kryqëzimin.")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.75))
+            case .answering:
+                arAnsweringPanel
+            case .finished:
+                arResultPanel
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22))
+        .overlay(RoundedRectangle(cornerRadius: 22).stroke(.white.opacity(0.08), lineWidth: 1))
+        .padding(.horizontal, 14)
+        .padding(.bottom, 10)
+        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: lesson.phase)
+    }
+
+    private var arAnsweringPanel: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("MËSIMI · \(lesson.scenario.rawValue.uppercased())")
+                    .font(.system(size: 9, weight: .black))
+                    .tracking(1.3)
+                    .foregroundStyle(accent)
+                Spacer()
+                Text("\(lesson.accepted.count)/\(lesson.total)")
+                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.7))
+            }
+            Text(lesson.scenario.prompt)
+                .font(.system(size: 14, weight: .semibold))
+                .fixedSize(horizontal: false, vertical: true)
+
+            HStack(spacing: 8) {
+                ForEach(0..<lesson.total, id: \.self) { index in
+                    let done = index < lesson.accepted.count
+                    Text("\(index + 1)")
+                        .font(.system(size: 12, weight: .black, design: .rounded))
+                        .foregroundStyle(done ? ink : .white.opacity(0.5))
+                        .frame(width: 30, height: 30)
+                        .background(done ? accent : Color.white.opacity(0.12), in: Circle())
+                }
+                Spacer()
+            }
+
+            if !lesson.message.isEmpty && lesson.message != lesson.scenario.prompt {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: lesson.messageIsError ? "xmark.octagon.fill" : "checkmark.circle.fill")
+                        .foregroundStyle(lesson.messageIsError ? Color.orange : Color.green)
+                    Text(lesson.message)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(lesson.messageIsError ? Color.orange : Color.white)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .transition(.opacity)
+            }
+
+            HStack(spacing: 10) {
+                arSecondaryButton("Ndihmë", icon: "lightbulb.fill") { lesson.requestHint() }
+                arSecondaryButton("Nga e para", icon: "arrow.counterclockwise") { lesson.restart() }
+                Spacer()
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: lesson.message)
+    }
+
+    private var arResultPanel: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 6) {
+                ForEach(1...3, id: \.self) { index in
+                    Image(systemName: index <= lesson.stars ? "star.fill" : "star")
+                        .font(.system(size: 22))
+                        .foregroundStyle(index <= lesson.stars ? Color.yellow : Color.white.opacity(0.3))
+                }
+                Spacer()
+                Text(lesson.stars == 3 ? "Perfekt!" : (lesson.stars == 2 ? "Mirë!" : "Provo për më shumë yje"))
+                    .font(.system(size: 14, weight: .bold, design: .rounded))
+            }
+            Text(lesson.scenario.explanation)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.white.opacity(0.85))
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                arSecondaryButton("Provo sërish", icon: "arrow.counterclockwise") { lesson.restart() }
+                Button { nextLesson() } label: {
+                    Label("Mësimi tjetër", systemImage: "arrow.right")
+                        .font(.system(size: 12, weight: .bold))
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 11)
+                        .background(accent, in: Capsule())
+                        .foregroundStyle(ink)
+                }
+                Spacer()
+            }
+        }
+    }
+
+    private func arSecondaryButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .font(.system(size: 12, weight: .bold))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(Color.white.opacity(0.12), in: Capsule())
+                .foregroundStyle(.white)
+        }
+        .buttonStyle(.plain)
     }
 
     private var bottomNavigation: some View {

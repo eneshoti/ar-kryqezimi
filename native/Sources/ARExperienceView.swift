@@ -1,16 +1,17 @@
 import SwiftUI
 import RealityKit
 import ARKit
+import Combine
 import UIKit
 
 struct ARExperienceView: UIViewRepresentable {
     let resetID: UUID
     @Binding var status: String
     @Binding var isPlaced: Bool
-    @Binding var selectedScenario: ARScenario
+    @ObservedObject var session: LessonSession
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(status: $status, isPlaced: $isPlaced, selectedScenario: selectedScenario)
+        Coordinator(status: $status, isPlaced: $isPlaced, session: session)
     }
 
     func makeUIView(context: Context) -> ARView {
@@ -19,8 +20,6 @@ struct ARExperienceView: UIViewRepresentable {
         arView.automaticallyConfigureSession = false
         // Keep environment lighting, but disable RealityKit's LiDAR mesh occlusion.
         // The current device test showed false mesh intersections hiding virtual geometry.
-        // Person segmentation remains enabled below; arbitrary-object occlusion is not
-        // claimed until a stable depth-based implementation is added.
         arView.environment.sceneUnderstanding.options.insert(.receivesLighting)
 
         let configuration = ARWorldTrackingConfiguration()
@@ -78,7 +77,7 @@ struct ARExperienceView: UIViewRepresentable {
         rotation.delegate = context.coordinator
         arView.addGestureRecognizer(rotation)
 
-        // Reposition the placed intersection by dragging with one finger.
+        // Reposition the placed intersection by dragging with one finger on the road base.
         let pan = UIPanGestureRecognizer(
             target: context.coordinator,
             action: #selector(Coordinator.handlePan(_:))
@@ -90,6 +89,12 @@ struct ARExperienceView: UIViewRepresentable {
 
         tap.delegate = context.coordinator
         tap.require(toFail: pan)
+
+        // Per-frame work: badges face the camera, selection frames pulse, turn signal blinks.
+        context.coordinator.updateSubscription = arView.scene.subscribe(to: SceneEvents.Update.self) { [weak coordinator = context.coordinator] event in
+            coordinator?.tick(deltaTime: Float(event.deltaTime))
+        }
+
         context.coordinator.updateStatusForCapabilities()
         return arView
     }
@@ -97,33 +102,40 @@ struct ARExperienceView: UIViewRepresentable {
     func updateUIView(_ uiView: ARView, context: Context) {
         context.coordinator.status = $status
         context.coordinator.isPlaced = $isPlaced
-        context.coordinator.updateSelectedScenario(selectedScenario)
 
         if context.coordinator.lastResetID != resetID {
             context.coordinator.lastResetID = resetID
             context.coordinator.removePlacedScene()
         }
+        context.coordinator.syncLesson()
     }
 
     static func dismantleUIView(_ uiView: ARView, coordinator: Coordinator) {
-        coordinator.stopLesson()
+        coordinator.shutdown()
         uiView.session.delegate = nil
         uiView.session.pause()
     }
 
     final class Coordinator: NSObject, ARSessionDelegate, UIGestureRecognizerDelegate {
+        private enum RingMode {
+            case hidden, idle, accepted, wrong, hint
+        }
+
         weak var arView: ARView?
         var status: Binding<String>
         var isPlaced: Binding<Bool>
-        var selectedScenario: ARScenario
+        let lesson: LessonSession
         var hasLiDARMesh = false
         var hasSmoothedDepth = false
         var hasPersonSegmentation = false
         var lastResetID = UUID()
+        var updateSubscription: Cancellable?
+
         private var placedAnchor: AnchorEntity?
         private var placedScene: Entity?
         private var lastAppliedScenario: ARScenario?
-        private var lessonTask: Task<Void, Never>?
+        private var lastRestartToken: UUID?
+        private var lastHintToken: UUID?
         private var pinchStartScale: Float = 0.60
         private var isDraggingPlacedScene = false
         private var rotationStartOrientation = simd_quatf(angle: 0, axis: [0, 1, 0])
@@ -134,46 +146,219 @@ struct ARExperienceView: UIViewRepresentable {
         private let depthFrameStore = RealWorldDepthFrameStore()
         private var lastDiagnosticsUpdate = Date.distantPast
 
-        init(status: Binding<String>, isPlaced: Binding<Bool>, selectedScenario: ARScenario) {
+        // Lesson visuals
+        private var elapsed: Float = 0
+        private var rings: [String: Entity] = [:]
+        private var ringModes: [String: RingMode] = [:]
+        private var badges: [String: Entity] = [:]
+        private var blinkers: [Entity] = []
+        private var lessonTasks: [Task<Void, Never>] = []
+
+        init(status: Binding<String>, isPlaced: Binding<Bool>, session: LessonSession) {
             self.status = status
             self.isPlaced = isPlaced
-            self.selectedScenario = selectedScenario
+            self.lesson = session
         }
 
-        func updateSelectedScenario(_ scenario: ARScenario) {
-            selectedScenario = scenario
-            guard lastAppliedScenario != scenario, let placedScene else { return }
-            scenario.apply(to: placedScene)
-            lastAppliedScenario = scenario
-            restartLesson()
-        }
-
-        /// (Re)starts the looping traffic animation of the selected lesson on the placed scene.
-        private func restartLesson() {
-            lessonTask?.cancel()
-            lessonTask = nil
-            guard let placedScene else { return }
-            let scenario = selectedScenario
-            lessonTask = Task { @MainActor in
-                await scenario.play(on: placedScene)
-            }
-        }
-
-        func stopLesson() {
-            lessonTask?.cancel()
-            lessonTask = nil
+        func shutdown() {
+            cancelLessonTasks()
+            updateSubscription?.cancel()
+            updateSubscription = nil
         }
 
         func updateStatusForCapabilities() {
-            guard hasLiDARMesh else {
-                status.wrappedValue = "AR aktiv · pa LiDAR mesh; occlusion e përgjithshme kërkon pajisje me LiDAR."
-                return
+            status.wrappedValue = "Lëviz telefonin ngadalë për të skanuar sipërfaqen."
+        }
+
+        // MARK: - Lesson state <-> scene
+
+        /// Called on every SwiftUI update: re-lays the scene when the lesson or restart token changed.
+        func syncLesson() {
+            guard let placedScene else { return }
+            if lastAppliedScenario != lesson.scenario || lastRestartToken != lesson.restartToken {
+                resetLessonVisuals(on: placedScene)
+            }
+            if lastHintToken != lesson.hintToken {
+                lastHintToken = lesson.hintToken
+                showHint(names: lesson.hintNames)
+            }
+        }
+
+        private func cancelLessonTasks() {
+            lessonTasks.forEach { $0.cancel() }
+            lessonTasks.removeAll()
+        }
+
+        private func resetLessonVisuals(on root: Entity) {
+            cancelLessonTasks()
+            let scenario = lesson.scenario
+            scenario.apply(to: root)
+            lastAppliedScenario = scenario
+            lastRestartToken = lesson.restartToken
+            lastHintToken = lesson.hintToken
+
+            badges.removeAll()
+            rings.removeAll()
+            ringModes.removeAll()
+            blinkers.removeAll()
+
+            for participant in scenario.participants {
+                guard let entity = root.findRecursively(named: participant.name),
+                      let ring = entity.findRecursively(named: "TapRing") else { continue }
+                rings[participant.name] = ring
+                setRing(participant.name, .idle)
+            }
+            if let name = scenario.blinkingVehicle,
+               let blinker = root.findRecursively(named: name)?.findRecursively(named: "Blinker") {
+                blinkers = [blinker]
+            }
+        }
+
+        private func setRing(_ name: String, _ mode: RingMode) {
+            guard let ring = rings[name] else { return }
+            ringModes[name] = mode
+            ring.isEnabled = (mode != .hidden)
+            let color: UIColor
+            switch mode {
+            case .hidden, .idle: color = IntersectionScene.mint
+            case .accepted: color = UIColor(red: 0.20, green: 0.90, blue: 0.40, alpha: 1)
+            case .wrong: color = UIColor(red: 1.0, green: 0.25, blue: 0.20, alpha: 1)
+            case .hint: color = UIColor(red: 1.0, green: 0.80, blue: 0.10, alpha: 1)
+            }
+            for child in ring.children {
+                (child as? ModelEntity)?.model?.materials = [UnlitMaterial(color: color)]
+            }
+            if mode != .idle && mode != .hint { ring.scale = SIMD3<Float>(repeating: 1) }
+        }
+
+        private func showHint(names: [String]) {
+            for name in names { setRing(name, .hint) }
+            let task = Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 2_800_000_000)
+                guard !Task.isCancelled, let self else { return }
+                for name in names where self.ringModes[name] == .hint { self.setRing(name, .idle) }
+            }
+            lessonTasks.append(task)
+        }
+
+        /// Per-frame update (main thread).
+        func tick(deltaTime: Float) {
+            elapsed += deltaTime
+            guard let arView else { return }
+
+            let camera = arView.cameraTransform.translation
+            for badge in badges.values {
+                let position = badge.position(relativeTo: nil)
+                // Look AWAY from the camera so the badge's +Z face (the number) points at the viewer.
+                badge.look(at: position + (position - camera), from: position, relativeTo: nil)
             }
 
-            let depthText = hasSmoothedDepth ? "depth i filtruar" : "depth standard"
-            let peopleText = hasPersonSegmentation ? "person occlusion aktiv" : "person occlusion jo i disponueshëm"
-            status.wrappedValue = "Mesh occlusion çaktivizuar për stabilitet · \(peopleText) · \(depthText)."
+            let idlePulse = 1 + 0.07 * sin(elapsed * 4.5)
+            let hintPulse = 1 + 0.16 * sin(elapsed * 9)
+            for (name, ring) in rings {
+                switch ringModes[name] ?? .hidden {
+                case .idle: ring.scale = SIMD3<Float>(idlePulse, 1, idlePulse)
+                case .hint: ring.scale = SIMD3<Float>(hintPulse, 1, hintPulse)
+                default: break
+                }
+            }
+
+            if !blinkers.isEmpty {
+                let on = Int(elapsed * 2.6) % 2 == 0
+                for blinker in blinkers { blinker.isEnabled = on }
+            }
         }
+
+        // MARK: - Tapping a vehicle or pedestrian
+
+        private func lessonTargetName(at point: CGPoint) -> String? {
+            guard let arView else { return nil }
+            for hit in arView.hitTest(point, query: .all, mask: .all) {
+                var entity: Entity? = hit.entity
+                while let current = entity {
+                    if current.name.hasPrefix("Vehicle_") || current.name.hasPrefix("Pedestrian_") {
+                        return current.name
+                    }
+                    entity = current.parent
+                }
+            }
+            return nil
+        }
+
+        @MainActor
+        private func processTap(on name: String) {
+            guard let root = placedScene else { return }
+            let scenario = lesson.scenario
+
+            switch lesson.handleTap(name) {
+            case .ignored:
+                break
+
+            case .tooEarly:
+                UINotificationFeedbackGenerator().notificationOccurred(.warning)
+
+            case .wrong:
+                UINotificationFeedbackGenerator().notificationOccurred(.error)
+                setRing(name, .wrong)
+                if let entity = root.findRecursively(named: name) { shake(entity) }
+                let task = Task { @MainActor [weak self] in
+                    try? await Task.sleep(nanoseconds: 900_000_000)
+                    guard !Task.isCancelled, let self, self.ringModes[name] == .wrong else { return }
+                    self.setRing(name, .idle)
+                }
+                lessonTasks.append(task)
+
+            case .accepted(let order, let completedRank, let isLast):
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                setRing(name, .accepted)
+
+                if let host = root.findRecursively(named: name) {
+                    let badge = IntersectionScene.makeBadge(number: order)
+                    badge.position = [0, name.hasPrefix("Vehicle_") ? 0.14 : 0.13, 0]
+                    host.addChild(badge)
+                    badges[name] = badge
+                }
+
+                lessonTasks.append(Task { @MainActor in
+                    await scenario.depart(name, in: root)
+                })
+
+                if completedRank == 0 && scenario == .trafficLights {
+                    lessonTasks.append(Task { @MainActor in
+                        await scenario.changeSignals(in: root)
+                    })
+                }
+
+                if isLast {
+                    lessonTasks.append(Task { @MainActor [weak self] in
+                        try? await Task.sleep(nanoseconds: UInt64(scenario.finishDelay * 1_000_000_000))
+                        guard !Task.isCancelled, let self else { return }
+                        UINotificationFeedbackGenerator().notificationOccurred(.success)
+                        self.lesson.showResult()
+                    })
+                }
+            }
+        }
+
+        /// Short left-right wobble to show a refused choice.
+        @MainActor
+        private func shake(_ entity: Entity) {
+            guard let parent = entity.parent else { return }
+            let home = entity.transform
+            let task = Task { @MainActor in
+                for offset: Float in [0.008, -0.008, 0.005, -0.005, 0] {
+                    var target = home
+                    target.translation += entity.orientation.act(SIMD3<Float>(offset, 0, 0))
+                    entity.move(to: target, relativeTo: parent, duration: 0.06, timingFunction: .linear)
+                    try? await Task.sleep(nanoseconds: 65_000_000)
+                    if Task.isCancelled { return }
+                }
+                entity.move(to: home, relativeTo: parent, duration: 0.05, timingFunction: .linear)
+            }
+            lessonTasks.append(task)
+        }
+
+        // MARK: - AR session delegate
 
         func session(_ session: ARSession, didAdd anchors: [ARAnchor]) {
             for anchor in anchors {
@@ -181,21 +366,12 @@ struct ARExperienceView: UIViewRepresentable {
                     meshAnchorIDs.insert(anchor.identifier)
                 }
             }
-            publishDiagnosticsIfNeeded(force: true)
-        }
-
-        func session(_ session: ARSession, didUpdate anchors: [ARAnchor]) {
-            let containsMesh = anchors.contains { $0 is ARMeshAnchor }
-            if containsMesh {
-                publishDiagnosticsIfNeeded(force: false)
-            }
         }
 
         func session(_ session: ARSession, didRemove anchors: [ARAnchor]) {
             for anchor in anchors {
                 meshAnchorIDs.remove(anchor.identifier)
             }
-            publishDiagnosticsIfNeeded(force: true)
         }
 
         func session(_ session: ARSession, didUpdate frame: ARFrame) {
@@ -219,7 +395,7 @@ struct ARExperienceView: UIViewRepresentable {
                 case .excessiveMotion:
                     trackingDescription = "lëviz telefonin më ngadalë"
                 case .insufficientFeatures:
-                    trackingDescription = "nevojitet më shumë dritë/detaje"
+                    trackingDescription = "nevojitet më shumë dritë ose detaje"
                 case .relocalizing:
                     trackingDescription = "duke rikthyer pozicionin"
                 @unknown default:
@@ -231,15 +407,12 @@ struct ARExperienceView: UIViewRepresentable {
             guard now.timeIntervalSince(lastDiagnosticsUpdate) >= 1.0 else { return }
             lastDiagnosticsUpdate = now
 
-            let meshCount = meshAnchorIDs.count
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
-                let depthDescription = hasDepthFrame ? "depth OK" : "depth në pritje"
-                let meshDescription = self.hasLiDARMesh ? "LiDAR mesh për skanim (pa occlusion)" : "pa LiDAR mesh"
                 let placementDescription = self.isPlaced.wrappedValue
-                    ? "Kryqëzimi u vendos"
+                    ? "Kryqëzimi i ankoruar"
                     : "Duke skanuar sipërfaqen"
-                self.status.wrappedValue = "\(placementDescription) · \(meshDescription) · \(depthDescription) · \(trackingDescription)"
+                self.status.wrappedValue = "\(placementDescription) · \(trackingDescription)"
             }
         }
 
@@ -248,6 +421,7 @@ struct ARExperienceView: UIViewRepresentable {
             DispatchQueue.main.async { [weak self] in
                 self?.status.wrappedValue = message
                 self?.isPlaced.wrappedValue = false
+                self?.lesson.setPlaced(false)
             }
         }
 
@@ -282,36 +456,31 @@ struct ARExperienceView: UIViewRepresentable {
             }
 
             // Resume without resetting the world origin or deleting anchors.
-            // This gives ARKit a chance to preserve/relocalize the existing placement.
             arView.session.run(configuration, options: [])
             DispatchQueue.main.async { [weak self] in
                 self?.status.wrappedValue = "AR po rikthen tracking-un. Mbaje telefonin të palëvizshëm për pak çaste."
             }
         }
 
-        private func publishDiagnosticsIfNeeded(force: Bool) {
-            let now = Date()
-            guard force || now.timeIntervalSince(lastDiagnosticsUpdate) >= 1.0 else { return }
-            lastDiagnosticsUpdate = now
-            let meshCount = meshAnchorIDs.count
-
-            DispatchQueue.main.async { [weak self] in
-                guard let self, !self.isPlaced.wrappedValue else { return }
-                let depthText = self.hasSmoothedDepth ? "depth aktiv" : "depth jo i disponueshëm"
-                self.status.wrappedValue = "LiDAR aktiv · \(meshCount) zona mesh (pa occlusion) · \(depthText)"
-            }
-        }
+        // MARK: - Gestures
 
         @objc func handleTap(_ recognizer: UITapGestureRecognizer) {
             guard let arView else { return }
+            let point = recognizer.location(in: arView)
+
+            // Once placed, taps are lesson answers.
+            if placedScene != nil {
+                if let name = lessonTargetName(at: point) {
+                    Task { @MainActor [weak self] in self?.processTap(on: name) }
+                }
+                return
+            }
 
             guard let frame = arView.session.currentFrame,
                   case .normal = frame.camera.trackingState else {
                 status.wrappedValue = "Tracking ende nuk është stabil. Lëviz ngadalë dhe provo kur kamera të stabilizohet."
                 return
             }
-
-            let point = recognizer.location(in: arView)
 
             let result = arView.raycast(
                 from: point,
@@ -332,19 +501,17 @@ struct ARExperienceView: UIViewRepresentable {
 
             let anchor = AnchorEntity(world: result.worldTransform)
             let intersection = IntersectionScene.make()
-            selectedScenario.apply(to: intersection)
-            lastAppliedScenario = selectedScenario
             anchor.addChild(intersection)
             arView.scene.addAnchor(anchor)
             placedAnchor = anchor
             placedScene = intersection
             intersection.scale = SIMD3<Float>(repeating: 0.60)
             pinchStartScale = 0.60
-            restartLesson()
             isPlaced.wrappedValue = true
-            status.wrappedValue = selectedScenario.subtitle + (hasLiDARMesh
-                ? " · Kryqëzimi u vendos në sipërfaqe."
-                : " · Kryqëzimi u vendos; LiDAR mesh nuk është i disponueshëm.")
+            lesson.setPlaced(true)
+            resetLessonVisuals(on: intersection)
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            status.wrappedValue = "Kryqëzimi u vendos."
         }
 
         @objc func handlePinch(_ recognizer: UIPinchGestureRecognizer) {
@@ -389,11 +556,12 @@ struct ARExperienceView: UIViewRepresentable {
 
             switch recognizer.state {
             case .began:
-                // Drag only when the user's finger starts on the virtual intersection.
-                // This prevents ordinary camera exploration from being interpreted as object movement.
+                // Drag only when the finger starts on the base of the intersection, never on a
+                // vehicle or pedestrian: those are answer buttons, and ordinary camera exploration
+                // must not be read as moving the scene.
                 let point = recognizer.location(in: arView)
                 let hits = arView.hitTest(point)
-                isDraggingPlacedScene = hits.contains { hit in
+                let onScene = hits.contains { hit in
                     var entity: Entity? = hit.entity
                     while let current = entity {
                         if current === placedScene { return true }
@@ -401,6 +569,7 @@ struct ARExperienceView: UIViewRepresentable {
                     }
                     return false
                 }
+                isDraggingPlacedScene = onScene && lessonTargetName(at: point) == nil
                 if isDraggingPlacedScene {
                     status.wrappedValue = "Kryqëzimi u kap. Tërhiqe në sipërfaqen e re."
                 }
@@ -447,12 +616,17 @@ struct ARExperienceView: UIViewRepresentable {
         }
 
         func removePlacedScene() {
-            stopLesson()
+            cancelLessonTasks()
             placedAnchor?.removeFromParent()
             placedAnchor = nil
             placedScene = nil
             lastAppliedScenario = nil
-            pinchStartScale = 1.0
+            lastRestartToken = nil
+            badges.removeAll()
+            rings.removeAll()
+            ringModes.removeAll()
+            blinkers.removeAll()
+            pinchStartScale = 0.60
             isPlaced.wrappedValue = false
         }
     }

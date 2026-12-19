@@ -31,7 +31,7 @@ The learning content is based on the current Montenegrin road-safety law text re
 - ARKit horizontal plane detection and tap-to-place tabletop intersection are retained.
 - LiDAR scene reconstruction/depth can be requested on supported devices.
 - RealityKit mesh occlusion remains disabled because earlier device tests produced false clipping.
-- Each of the five lessons now has its own AR layout and a looping animation (right-hand traffic, priority from the right, left turn, STOP, pedestrians, traffic-light phases). Layout and timing are verified by reading the code only: check them on a real iPhone.
+- Each of the five lessons is interactive: the learner taps vehicles (and pedestrians) in the order in which they may pass. A correct tap sends that vehicle through the junction with a numbered badge; a wrong tap wobbles red and explains why; a tap that is too early (previous vehicle not yet clear) is ignored with a hint. Stars: 3 with no mistakes and no hint, minus one per mistake or hint, minimum 1. Rules/animations are verified by code reading and a Python port of the rule logic only: check them on a real iPhone.
 - Vehicles and buildings use the bundled USDZ models; pedestrians are procedural figures (no rigged model yet).
 - Progress is stored locally on the device; there is no account or cloud sync.
 

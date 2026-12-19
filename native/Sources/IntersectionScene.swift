@@ -1,294 +1,377 @@
 import RealityKit
 import UIKit
 
-/// Procedural tabletop city intersection. All dimensions are in metres.
+/// Static description of one vehicle slot in the intersection.
+/// Traffic drives on the RIGHT (Montenegro / Kosovo): a vehicle heading +X uses the +Z lane.
+struct VehicleSpec {
+    let name: String
+    let asset: String
+    /// Target length of the 3D model inside the miniature scene (metres).
+    let length: Float
+    let start: SIMD3<Float>
+    /// Horizontal heading (x, z) of the vehicle's front.
+    let heading: SIMD2<Float>
+}
+
+/// Miniature tabletop city intersection. All dimensions are in scene metres (1.0 × 1.0 m footprint).
+/// Axes: +X east, +Z south (toward the viewer when the scene faces north), +Y up.
 enum IntersectionScene {
+    static let groundY: Float = 0.0065
+    static let laneOffset: Float = 0.075
+    static let stopLineDistance: Float = 0.215
+    static let crosswalkDistance: Float = 0.18
+
+    static let vehicleSpecs: [VehicleSpec] = [
+        VehicleSpec(name: "Vehicle_West", asset: "kiri", length: 0.185,
+                    start: [-0.40, groundY, laneOffset], heading: [1, 0]),
+        VehicleSpec(name: "Vehicle_East", asset: "jeep", length: 0.20,
+                    start: [0.40, groundY, -laneOffset], heading: [-1, 0]),
+        VehicleSpec(name: "Vehicle_North", asset: "tata", length: 0.23,
+                    start: [-laneOffset, groundY, -0.34], heading: [0, 1]),
+        VehicleSpec(name: "Vehicle_South", asset: "zuk", length: 0.19,
+                    start: [laneOffset, groundY, 0.40], heading: [0, -1])
+    ]
+
+    static func spec(named name: String) -> VehicleSpec? {
+        vehicleSpecs.first { $0.name == name }
+    }
+
+    /// Rotation that points an entity's front (-Z) along the horizontal `heading` (x, z).
+    static func orientation(heading: SIMD2<Float>) -> simd_quatf {
+        simd_quatf(angle: atan2(-heading.x, -heading.y), axis: [0, 1, 0])
+    }
+
     static func make() -> Entity {
         let root = Entity()
         root.name = "ARCityIntersection"
 
-        let concrete = UIColor(red: 0.68, green: 0.69, blue: 0.66, alpha: 1)
-        let asphalt = UIColor(red: 0.16, green: 0.18, blue: 0.20, alpha: 1)
-        let white = UIColor(white: 0.96, alpha: 1)
-        let curb = UIColor(red: 0.82, green: 0.82, blue: 0.78, alpha: 1)
+        let basePlate = UIColor(white: 0.10, alpha: 1)
+        let asphalt = UIColor(red: 0.17, green: 0.18, blue: 0.20, alpha: 1)
+        let pavement = UIColor(red: 0.66, green: 0.67, blue: 0.64, alpha: 1)
+        let white = UIColor(white: 0.95, alpha: 1)
 
-        // Raised city base and four-way road.
-        addBox(to: root, name: "CityBase", size: [0.92, 0.025, 0.92],
-               position: [0, -0.013, 0], color: concrete)
-        addBox(to: root, name: "RoadEastWest", size: [0.92, 0.009, 0.30],
-               position: [0, 0.002, 0], color: asphalt)
-        addBox(to: root, name: "RoadNorthSouth", size: [0.30, 0.010, 0.92],
-               position: [0, 0.003, 0], color: asphalt)
-
-        // Raised curb strips frame the sidewalks.
-        for edge: Float in [-0.158, 0.158] {
-            addBox(to: root, name: "CurbEW_\(edge)", size: [0.92, 0.012, 0.012],
-                   position: [0, 0.010, edge], color: curb)
-            addBox(to: root, name: "CurbNS_\(edge)", size: [0.012, 0.012, 0.92],
-                   position: [edge, 0.010, 0], color: curb)
-        }
-
-        // Four zebra crossings and stop lines.
-        for index in 0..<6 {
-            let offset = Float(index) * 0.025
-            for side: Float in [-1, 1] {
-                addBox(to: root, name: "ZebraNS_\(index)_\(side)",
-                       size: [0.235, 0.0025, 0.010],
-                       position: [0, 0.010, side * (0.205 + offset)], color: white)
-                addBox(to: root, name: "ZebraEW_\(index)_\(side)",
-                       size: [0.010, 0.0025, 0.235],
-                       position: [side * (0.205 + offset), 0.010, 0], color: white)
+        // Dark base plate, one asphalt slab and four raised corner pavements (the curbs).
+        addBox(to: root, name: "BasePlate", size: [1.02, 0.010, 1.02], position: [0, -0.005, 0],
+               color: basePlate, roughness: 0.8)
+        addBox(to: root, name: "Asphalt", size: [1.0, 0.006, 1.0], position: [0, 0.003, 0],
+               color: asphalt, roughness: 0.95)
+        for sx: Float in [-1, 1] {
+            for sz: Float in [-1, 1] {
+                addBox(to: root, name: "Pavement", size: [0.31, 0.014, 0.31],
+                       position: [sx * 0.305, 0.007, sz * 0.305], color: pavement, roughness: 0.85)
             }
         }
-        addBox(to: root, name: "StopLineNorth", size: [0.23, 0.002, 0.008], position: [0, 0.010, -0.184], color: white)
-        addBox(to: root, name: "StopLineSouth", size: [0.23, 0.002, 0.008], position: [0, 0.010, 0.184], color: white)
-        addBox(to: root, name: "StopLineEast", size: [0.008, 0.002, 0.23], position: [0.184, 0.010, 0], color: white)
-        addBox(to: root, name: "StopLineWest", size: [0.008, 0.002, 0.23], position: [-0.184, 0.010, 0], color: white)
 
-        // Broken centre lane markings on each approach.
-        for offset: Float in [-0.39, -0.32, 0.32, 0.39] {
-            addBox(to: root, name: "LaneEW_\(offset)", size: [0.035, 0.002, 0.004], position: [offset, 0.009, 0], color: white)
-            addBox(to: root, name: "LaneNS_\(offset)", size: [0.004, 0.002, 0.035], position: [0, 0.009, offset], color: white)
+        addRoadMarkings(to: root, color: white)
+
+        // Corner buildings (real USDZ assets; boxes are only a fallback while loading / on failure).
+        addBuilding(to: root, name: "CornerBuildingNW", asset: "apartment", position: [-0.33, 0.014, -0.33],
+                    wall: UIColor(red: 0.82, green: 0.72, blue: 0.57, alpha: 1), height: 0.15)
+        addBuilding(to: root, name: "CornerBuildingNE", asset: "shop", position: [0.33, 0.014, -0.33],
+                    wall: UIColor(red: 0.68, green: 0.76, blue: 0.82, alpha: 1), height: 0.12)
+        addBuilding(to: root, name: "CornerBuildingSW", asset: "house", position: [-0.33, 0.014, 0.33],
+                    wall: UIColor(red: 0.78, green: 0.66, blue: 0.62, alpha: 1), height: 0.13)
+        addBuilding(to: root, name: "CornerBuildingSE", asset: "icecream", position: [0.33, 0.014, 0.33],
+                    wall: UIColor(red: 0.77, green: 0.78, blue: 0.68, alpha: 1), height: 0.15)
+
+        // Street furniture with a purpose: trees, two street lights and a bench.
+        for sx: Float in [-1, 1] {
+            for sz: Float in [-1, 1] {
+                addTree(to: root, at: [sx * 0.43, 0.014, sz * 0.21])
+            }
+        }
+        addProp(to: root, name: "StreetLight", asset: "streetlight", fit: .height(0.17),
+                position: [0.215, 0.014, -0.215], facing: [-1, 1])
+        addProp(to: root, name: "StreetLight", asset: "streetlight", fit: .height(0.17),
+                position: [-0.215, 0.014, 0.215], facing: [1, -1])
+        addProp(to: root, name: "Bench", asset: "bench", fit: .footprint(0.07),
+                position: [0.33, 0.014, 0.205], facing: [0, -1])
+
+        // One signal per approach, on the driver's right-hand side, facing oncoming traffic.
+        addTrafficSignal(to: root, id: "W", position: [-0.18, 0.014, 0.18], facing: [-1, 0])
+        addTrafficSignal(to: root, id: "E", position: [0.18, 0.014, -0.18], facing: [1, 0])
+        addTrafficSignal(to: root, id: "N", position: [-0.18, 0.014, -0.18], facing: [0, -1])
+        addTrafficSignal(to: root, id: "S", position: [0.18, 0.014, 0.18], facing: [0, 1])
+
+        // STOP sign for the west approach (visible only in the STOP lesson).
+        addStopSign(to: root, position: [-0.235, 0.014, 0.185], facing: [-1, 0])
+
+        // Vehicles.
+        for spec in vehicleSpecs {
+            addVehicle(to: root, spec: spec)
         }
 
-        // Four small city blocks, kept outside the carriageways.
-        addBuilding(to: root, name: "CornerBuildingNW", position: [-0.345, 0.075, -0.345],
-                    size: [0.19, 0.15, 0.19], wall: UIColor(red: 0.82, green: 0.72, blue: 0.57, alpha: 1))
-        addBuilding(to: root, name: "CornerBuildingNE", position: [0.345, 0.060, -0.345],
-                    size: [0.19, 0.12, 0.19], wall: UIColor(red: 0.68, green: 0.76, blue: 0.82, alpha: 1))
-        addBuilding(to: root, name: "CornerBuildingSW", position: [-0.345, 0.065, 0.345],
-                    size: [0.19, 0.13, 0.19], wall: UIColor(red: 0.78, green: 0.66, blue: 0.62, alpha: 1))
-        addBuilding(to: root, name: "CornerBuildingSE", position: [0.345, 0.085, 0.345],
-                    size: [0.19, 0.17, 0.19], wall: UIColor(red: 0.77, green: 0.78, blue: 0.68, alpha: 1))
+        // Pedestrians crossing the west crosswalk (visible only in the pedestrian lesson).
+        addPedestrian(to: root, name: "Pedestrian_A", position: [-0.17, 0.012, -0.19], heading: [0, 1],
+                      shirt: UIColor(red: 0.15, green: 0.42, blue: 0.78, alpha: 1))
+        addPedestrian(to: root, name: "Pedestrian_B", position: [-0.19, 0.012, 0.19], heading: [0, -1],
+                      shirt: UIColor(red: 0.85, green: 0.30, blue: 0.20, alpha: 1))
 
-        // Windows on the street-facing sides of each building.
-        addWindows(to: root, x: -0.345, z: -0.245, color: UIColor(red: 0.20, green: 0.43, blue: 0.56, alpha: 1))
-        addWindows(to: root, x: 0.345, z: -0.245, color: UIColor(red: 0.20, green: 0.43, blue: 0.56, alpha: 1))
-        addWindows(to: root, x: -0.345, z: 0.245, color: UIColor(red: 0.20, green: 0.43, blue: 0.56, alpha: 1))
-        addWindows(to: root, x: 0.345, z: 0.245, color: UIColor(red: 0.20, green: 0.43, blue: 0.56, alpha: 1))
-
-        // Trees and planters add depth without blocking the roads.
-        addTree(to: root, at: [-0.235, 0.012, -0.355])
-        addTree(to: root, at: [0.235, 0.012, -0.355])
-        addTree(to: root, at: [-0.235, 0.012, 0.355])
-        addTree(to: root, at: [0.235, 0.012, 0.355])
-
-        // Four signal heads with clearly visible red / amber / green lenses.
-        addTrafficLight(to: root, position: [-0.185, 0.012, -0.185], rotation: 0)
-        addTrafficLight(to: root, position: [0.185, 0.012, -0.185], rotation: .pi / 2)
-        addTrafficLight(to: root, position: [0.185, 0.012, 0.185], rotation: .pi)
-        addTrafficLight(to: root, position: [-0.185, 0.012, 0.185], rotation: -.pi / 2)
-
-        // STOP signs on two approaches; the sign face is deliberately oversized for AR readability.
-        addStopSign(to: root, position: [-0.245, 0.012, -0.205], rotation: 0)
-        addStopSign(to: root, position: [0.245, 0.012, 0.205], rotation: .pi)
-
-        // Four vehicles approaching from different directions.
-        let redCar = makeCar(color: UIColor(red: 0.82, green: 0.12, blue: 0.10, alpha: 1))
-        redCar.name = "Vehicle_West"
-        redCar.position = [-0.315, 0.014, -0.075]
-        // Car front points toward the centre of the intersection (+X from the west). 
-        redCar.orientation = simd_quatf(angle: -.pi / 2, axis: [0, 1, 0])
-        root.addChild(redCar)
-        ModelAssetLoader.loadKiri(into: redCar)
-
-        let blueCar = makeCar(color: UIColor(red: 0.10, green: 0.34, blue: 0.78, alpha: 1))
-        blueCar.name = "Vehicle_East"
-        blueCar.position = [0.315, 0.014, 0.075]
-        // Car front points toward the centre of the intersection (-X from the east).
-        blueCar.orientation = simd_quatf(angle: .pi / 2, axis: [0, 1, 0])
-        root.addChild(blueCar)
-
-        let yellowCar = makeCar(color: UIColor(red: 0.92, green: 0.62, blue: 0.08, alpha: 1))
-        yellowCar.name = "Vehicle_North"
-        yellowCar.position = [0.075, 0.014, -0.315]
-        // Car front points toward the centre of the intersection (+Z from the north).
-        yellowCar.orientation = simd_quatf(angle: .pi, axis: [0, 1, 0])
-        root.addChild(yellowCar)
-
-        let whiteCar = makeCar(color: UIColor(white: 0.88, alpha: 1))
-        whiteCar.name = "Vehicle_South"
-        whiteCar.position = [-0.075, 0.014, 0.315]
-        // Car front points toward the centre of the intersection (-Z from the south).
-        whiteCar.orientation = simd_quatf(angle: 0, axis: [0, 1, 0])
-        root.addChild(whiteCar)
-
-        // Pedestrians waiting near two zebra crossings.
-        addPedestrian(to: root, position: [-0.205, 0.014, -0.275], shirt: UIColor(red: 0.15, green: 0.42, blue: 0.78, alpha: 1))
-        addPedestrian(to: root, position: [0.205, 0.014, 0.275], shirt: UIColor(red: 0.78, green: 0.20, blue: 0.16, alpha: 1))
-
+        addSun(to: root)
         return root
     }
 
-    private static func addBuilding(to root: Entity, name: String, position: SIMD3<Float>, size: SIMD3<Float>, wall: UIColor) {
-        let building = Entity()
-        building.name = name
-        addBox(to: building, name: "Facade", size: size, position: [0, size.y / 2, 0], color: wall)
-        addBox(to: building, name: "Roof", size: [size.x + 0.012, 0.012, size.z + 0.012],
-               position: [0, size.y + 0.006, 0], color: UIColor(red: 0.27, green: 0.29, blue: 0.31, alpha: 1))
-        building.position = SIMD3<Float>(position.x, 0.012, position.z)
-        root.addChild(building)
+    // MARK: - Lighting
 
-        let assetName: String
-        switch name {
-        case "CornerBuildingNW": assetName = "apartment"
-        case "CornerBuildingNE": assetName = "shop"
-        case "CornerBuildingSW": assetName = "house"
-        default: assetName = "icecream"
-        }
-        ModelAssetLoader.loadBuilding(named: assetName, into: building, targetFootprint: min(size.x, size.z) * 0.92)
+    private static func addSun(to root: Entity) {
+        let sun = DirectionalLight()
+        sun.name = "Sun"
+        sun.light.intensity = 2200
+        sun.light.color = UIColor(red: 1.0, green: 0.96, blue: 0.90, alpha: 1)
+        sun.shadow = DirectionalLightComponent.Shadow(maximumDistance: 4, depthBias: 2)
+        root.addChild(sun)
+        sun.look(at: [0, 0, 0], from: [0.45, 0.9, 0.35], relativeTo: root)
     }
 
-    private static func addWindows(to root: Entity, x: Float, z: Float, color: UIColor) {
-        for level: Float in [0.055, 0.105] {
-            for offset: Float in [-0.045, 0.045] {
-                addBox(to: root, name: "Window", size: [0.035, 0.026, 0.003],
-                       position: [x + offset, level, z], color: color)
+    // MARK: - Road markings
+
+    private static func addRoadMarkings(to root: Entity, color: UIColor) {
+        let y: Float = 0.0066
+        let thin: Float = 0.001
+
+        // Zebra crossings: bars run parallel to the traffic they cross.
+        for index in 0..<10 {
+            let across = (Float(index) - 4.5) * 0.026
+            for side: Float in [-1, 1] {
+                // Crossing the east-west road (bars along X, spread along Z).
+                addBox(to: root, name: "ZebraEW", size: [0.036, thin, 0.014],
+                       position: [side * crosswalkDistance, y, across], color: color)
+                // Crossing the north-south road (bars along Z, spread along X).
+                addBox(to: root, name: "ZebraNS", size: [0.014, thin, 0.036],
+                       position: [across, y, side * crosswalkDistance], color: color)
             }
         }
+
+        // Stop lines span only the approaching (right-hand) lane of each arm.
+        let d = stopLineDistance
+        addBox(to: root, name: "StopLineW", size: [0.008, thin, 0.15], position: [-d, y, laneOffset * 1.0], color: color)
+        addBox(to: root, name: "StopLineE", size: [0.008, thin, 0.15], position: [d, y, -laneOffset], color: color)
+        addBox(to: root, name: "StopLineN", size: [0.15, thin, 0.008], position: [-laneOffset, y, -d], color: color)
+        addBox(to: root, name: "StopLineS", size: [0.15, thin, 0.008], position: [laneOffset, y, d], color: color)
+
+        // Broken centre lines on the four arms only (never inside the junction).
+        for step in 0..<4 {
+            let offset = 0.26 + Float(step) * 0.07
+            for side: Float in [-1, 1] {
+                addBox(to: root, name: "CentreLineEW", size: [0.04, thin, 0.004],
+                       position: [side * offset, y, 0], color: color)
+                addBox(to: root, name: "CentreLineNS", size: [0.004, thin, 0.04],
+                       position: [0, y, side * offset], color: color)
+            }
+        }
+    }
+
+    // MARK: - Buildings, trees and props
+
+    private static func addBuilding(to root: Entity, name: String, asset: String, position: SIMD3<Float>,
+                                    wall: UIColor, height: Float) {
+        let building = Entity()
+        building.name = name
+        building.position = position
+
+        let body = Entity()
+        body.name = "Body"
+        addBox(to: body, name: "Facade", size: [0.17, height, 0.17], position: [0, height / 2, 0], color: wall)
+        addBox(to: body, name: "Roof", size: [0.18, 0.010, 0.18], position: [0, height + 0.005, 0],
+               color: UIColor(red: 0.27, green: 0.29, blue: 0.31, alpha: 1))
+        building.addChild(body)
+        root.addChild(building)
+        ModelAssetLoader.load(asset, into: body, fit: .footprint(0.18))
     }
 
     private static func addTree(to root: Entity, at position: SIMD3<Float>) {
         let tree = Entity()
         tree.name = "StreetTree"
-        let trunk = ModelEntity(mesh: .generateBox(size: [0.018, 0.075, 0.018]),
-                                materials: [SimpleMaterial(color: UIColor(red: 0.34, green: 0.21, blue: 0.12, alpha: 1), isMetallic: false)])
-        trunk.position = [0, 0.037, 0]
-        tree.addChild(trunk)
-        let crown = ModelEntity(mesh: .generateSphere(radius: 0.043),
-                                materials: [SimpleMaterial(color: UIColor(red: 0.16, green: 0.43, blue: 0.22, alpha: 1), isMetallic: false)])
-        crown.position = [0, 0.105, 0]
-        tree.addChild(crown)
         tree.position = position
+        let body = Entity()
+        body.name = "Body"
+        let trunk = ModelEntity(mesh: .generateBox(size: [0.014, 0.05, 0.014]),
+                                materials: [SimpleMaterial(color: UIColor(red: 0.34, green: 0.21, blue: 0.12, alpha: 1), isMetallic: false)])
+        trunk.position = [0, 0.025, 0]
+        body.addChild(trunk)
+        let crown = ModelEntity(mesh: .generateSphere(radius: 0.035),
+                                materials: [SimpleMaterial(color: UIColor(red: 0.16, green: 0.43, blue: 0.22, alpha: 1), isMetallic: false)])
+        crown.position = [0, 0.07, 0]
+        body.addChild(crown)
+        tree.addChild(body)
         root.addChild(tree)
-        ModelAssetLoader.loadBuilding(named: "tree", into: tree, targetFootprint: 0.075)
+        ModelAssetLoader.load("tree", into: body, fit: .footprint(0.085))
     }
 
-    private static func addTrafficLight(to root: Entity, position: SIMD3<Float>, rotation: Float) {
-        let poleMaterial = SimpleMaterial(color: UIColor(white: 0.22, alpha: 1), isMetallic: true)
-        // Keep the pole and signal head under one parent so scenarios can hide
-        // the complete traffic light rather than leaving a floating pole behind.
-        let head = Entity()
-        head.name = "TrafficSignal"
-        head.position = position
-        head.orientation = simd_quatf(angle: rotation, axis: [0, 1, 0])
+    private static func addProp(to root: Entity, name: String, asset: String, fit: ModelAssetLoader.Fit,
+                                position: SIMD3<Float>, facing: SIMD2<Float>) {
+        let prop = Entity()
+        prop.name = name
+        prop.position = position
+        prop.orientation = orientation(heading: facing)
+        let body = Entity()
+        body.name = "Body"
+        // Small neutral fallback so a missing asset leaves a visible, harmless post.
+        addBox(to: body, name: "Fallback", size: [0.008, 0.08, 0.008], position: [0, 0.04, 0],
+               color: UIColor(white: 0.30, alpha: 1))
+        prop.addChild(body)
+        root.addChild(prop)
+        ModelAssetLoader.load(asset, into: body, fit: fit)
+    }
 
-        let pole = ModelEntity(mesh: .generateBox(size: [0.008, 0.115, 0.008]), materials: [poleMaterial])
-        pole.position = [0, 0.058, 0]
-        head.addChild(pole)
-        let housing = ModelEntity(mesh: .generateBox(size: [0.026, 0.064, 0.018]),
-                                  materials: [SimpleMaterial(color: UIColor(white: 0.08, alpha: 1), isMetallic: false)])
-        head.addChild(housing)
+    // MARK: - Traffic control
+
+    /// Pole + signal head. The head sits at the TOP of the pole and its lenses face -Z (rotated by `facing`).
+    private static func addTrafficSignal(to root: Entity, id: String, position: SIMD3<Float>, facing: SIMD2<Float>) {
+        let signal = Entity()
+        signal.name = "TrafficSignal_\(id)"
+        signal.position = position
+        signal.orientation = orientation(heading: facing)
+
+        let pole = ModelEntity(mesh: .generateBox(size: [0.007, 0.12, 0.007]),
+                               materials: [SimpleMaterial(color: UIColor(white: 0.30, alpha: 1), roughness: 0.5, isMetallic: true)])
+        pole.position = [0, 0.06, 0]
+        signal.addChild(pole)
+
+        let headY: Float = 0.108
+        let housing = ModelEntity(mesh: .generateBox(size: [0.024, 0.062, 0.016], cornerRadius: 0.003),
+                                  materials: [SimpleMaterial(color: UIColor(white: 0.07, alpha: 1), roughness: 0.6, isMetallic: false)])
+        housing.position = [0, headY, 0]
+        signal.addChild(housing)
+
+        let lensY: [Float] = [headY + 0.020, headY, headY - 0.020]
+        let lensNames = ["SignalRed", "SignalAmber", "SignalGreen"]
         let lensColors = [
-            UIColor(red: 0.95, green: 0.06, blue: 0.04, alpha: 1),
-            UIColor(red: 1.0, green: 0.62, blue: 0.04, alpha: 1),
-            UIColor(red: 0.08, green: 0.78, blue: 0.22, alpha: 1)
+            UIColor(red: 1.00, green: 0.10, blue: 0.06, alpha: 1),
+            UIColor(red: 1.00, green: 0.68, blue: 0.04, alpha: 1),
+            UIColor(red: 0.10, green: 0.90, blue: 0.30, alpha: 1)
         ]
-        for (index, color) in lensColors.enumerated() {
-            let lens = ModelEntity(mesh: .generateSphere(radius: 0.006),
-                                   materials: [SimpleMaterial(color: color, isMetallic: false)])
-            lens.name = ["SignalRed", "SignalAmber", "SignalGreen"][index]
-            lens.position = [0, 0.021 - Float(index) * 0.021, -0.011]
-            lens.isEnabled = index == 0
-            head.addChild(lens)
+        for index in 0..<3 {
+            // Dark "unlit" lens, always visible.
+            let off = ModelEntity(mesh: .generateSphere(radius: 0.0062),
+                                  materials: [SimpleMaterial(color: UIColor(white: 0.16, alpha: 1), roughness: 0.4, isMetallic: false)])
+            off.name = "SignalOff"
+            off.position = [0, lensY[index], -0.0085]
+            signal.addChild(off)
+
+            // Bright lens, toggled by the scenario.
+            let lens = ModelEntity(mesh: .generateSphere(radius: 0.0068),
+                                   materials: [UnlitMaterial(color: lensColors[index])])
+            lens.name = lensNames[index]
+            lens.position = [0, lensY[index], -0.0090]
+            lens.isEnabled = false
+            signal.addChild(lens)
         }
-        root.addChild(head)
+        root.addChild(signal)
     }
 
-    private static func addStopSign(to root: Entity, position: SIMD3<Float>, rotation: Float) {
-        // Parent the pole to the sign so disabling STOP also hides its pole.
+    private static func addStopSign(to root: Entity, position: SIMD3<Float>, facing: SIMD2<Float>) {
         let sign = Entity()
         sign.name = "StopSign"
         sign.position = position
-        sign.orientation = simd_quatf(angle: rotation, axis: [0, 1, 0])
+        sign.orientation = orientation(heading: facing)
 
-        let pole = ModelEntity(mesh: .generateBox(size: [0.007, 0.095, 0.007]),
-                               materials: [SimpleMaterial(color: UIColor(white: 0.25, alpha: 1), isMetallic: true)])
-        pole.position = [0, 0.048, 0]
-        sign.addChild(pole)
-        let red = ModelEntity(mesh: .generateBox(size: [0.052, 0.052, 0.006]),
-                              materials: [SimpleMaterial(color: UIColor(red: 0.86, green: 0.035, blue: 0.035, alpha: 1), isMetallic: false)])
-        red.position.z = -0.002
-        sign.addChild(red)
-        let inset = ModelEntity(mesh: .generateBox(size: [0.040, 0.040, 0.003]),
-                                materials: [SimpleMaterial(color: UIColor(white: 0.96, alpha: 1), isMetallic: false)])
-        inset.position.z = -0.006
-        sign.addChild(inset)
+        let body = Entity()
+        body.name = "Body"
+        let pole = ModelEntity(mesh: .generateBox(size: [0.006, 0.09, 0.006]),
+                               materials: [SimpleMaterial(color: UIColor(white: 0.30, alpha: 1), roughness: 0.5, isMetallic: true)])
+        pole.position = [0, 0.045, 0]
+        body.addChild(pole)
+        let face = ModelEntity(mesh: .generateBox(size: [0.045, 0.045, 0.004]),
+                               materials: [SimpleMaterial(color: UIColor(red: 0.80, green: 0.04, blue: 0.04, alpha: 1), roughness: 0.4, isMetallic: false)])
+        face.position = [0, 0.095, 0]
+        body.addChild(face)
+        sign.addChild(body)
         root.addChild(sign)
+        ModelAssetLoader.load("stopsign", into: body, fit: .height(0.115))
     }
 
-    private static func addPedestrian(to root: Entity, position: SIMD3<Float>, shirt: UIColor) {
-        let bodyMaterial = SimpleMaterial(color: shirt, isMetallic: false)
-        let skin = SimpleMaterial(color: UIColor(red: 0.78, green: 0.58, blue: 0.43, alpha: 1), isMetallic: false)
-        let legs = SimpleMaterial(color: UIColor(white: 0.12, alpha: 1), isMetallic: false)
+    // MARK: - Vehicles and people
+
+    private static func addVehicle(to root: Entity, spec: VehicleSpec) {
+        let vehicle = Entity()
+        vehicle.name = spec.name
+        vehicle.position = spec.start
+        vehicle.orientation = orientation(heading: spec.heading)
+
+        let body = makeCar(color: fallbackColor(for: spec.name))
+        body.name = "Body"
+        vehicle.addChild(body)
+
+        // Mint plate under the learner's own vehicle; enabled per lesson.
+        let marker = ModelEntity(mesh: .generateBox(size: [0.11, 0.002, spec.length + 0.03], cornerRadius: 0.001),
+                                 materials: [UnlitMaterial(color: UIColor(red: 0.23, green: 0.82, blue: 0.66, alpha: 1))])
+        marker.name = "YouMarker"
+        marker.position = [0, 0.0012, 0]
+        marker.isEnabled = false
+        vehicle.addChild(marker)
+
+        root.addChild(vehicle)
+        ModelAssetLoader.load(spec.asset, into: body, fit: .length(spec.length))
+    }
+
+    private static func fallbackColor(for name: String) -> UIColor {
+        switch name {
+        case "Vehicle_West": return UIColor(red: 0.82, green: 0.12, blue: 0.10, alpha: 1)
+        case "Vehicle_East": return UIColor(red: 0.10, green: 0.34, blue: 0.78, alpha: 1)
+        case "Vehicle_North": return UIColor(red: 0.92, green: 0.62, blue: 0.08, alpha: 1)
+        default: return UIColor(white: 0.88, alpha: 1)
+        }
+    }
+
+    private static func addPedestrian(to root: Entity, name: String, position: SIMD3<Float>,
+                                      heading: SIMD2<Float>, shirt: UIColor) {
+        let torso = SimpleMaterial(color: shirt, roughness: 0.7, isMetallic: false)
+        let skin = SimpleMaterial(color: UIColor(red: 0.80, green: 0.60, blue: 0.45, alpha: 1), roughness: 0.7, isMetallic: false)
+        let legs = SimpleMaterial(color: UIColor(white: 0.14, alpha: 1), roughness: 0.8, isMetallic: false)
 
         let person = Entity()
-        person.name = "Pedestrian_\(Int(abs(position.x * 1000)))_\(Int(abs(position.z * 1000)))"
-        let body = ModelEntity(mesh: .generateBox(size: [0.018, 0.042, 0.014]), materials: [bodyMaterial])
-        body.position = [0, 0.043, 0]
+        person.name = name
+        person.position = position
+        person.orientation = orientation(heading: heading)
+
+        let body = ModelEntity(mesh: .generateBox(size: [0.020, 0.030, 0.012], cornerRadius: 0.003), materials: [torso])
+        body.position = [0, 0.046, 0]
         person.addChild(body)
-        let head = ModelEntity(mesh: .generateSphere(radius: 0.012), materials: [skin])
-        head.position = [0, 0.073, 0]
+        let head = ModelEntity(mesh: .generateSphere(radius: 0.0105), materials: [skin])
+        head.position = [0, 0.070, 0]
         person.addChild(head)
         for side: Float in [-1, 1] {
-            let leg = ModelEntity(mesh: .generateBox(size: [0.006, 0.025, 0.008]), materials: [legs])
-            leg.position = [side * 0.005, 0.012, 0]
+            let leg = ModelEntity(mesh: .generateBox(size: [0.007, 0.031, 0.008]), materials: [legs])
+            leg.position = [side * 0.0055, 0.0155, 0]
             person.addChild(leg)
+            let arm = ModelEntity(mesh: .generateBox(size: [0.0055, 0.026, 0.007]), materials: [torso])
+            arm.position = [side * 0.0135, 0.046, 0]
+            person.addChild(arm)
         }
-        person.position = position
         root.addChild(person)
     }
 
+    /// Procedural fallback car (0.19 m long, front toward -Z). Replaced by the USDZ model when it loads.
     private static func makeCar(color: UIColor) -> Entity {
         let car = Entity()
-        car.name = "Vehicle"
-        let bodyMaterial = SimpleMaterial(color: color, isMetallic: true)
-        let glassMaterial = SimpleMaterial(color: UIColor(red: 0.10, green: 0.17, blue: 0.22, alpha: 1), isMetallic: true)
-        let tireMaterial = SimpleMaterial(color: UIColor(white: 0.035, alpha: 1), isMetallic: true)
-        let trimMaterial = SimpleMaterial(color: UIColor(white: 0.72, alpha: 1), isMetallic: true)
-        let headlightMaterial = SimpleMaterial(color: UIColor(red: 1, green: 0.91, blue: 0.62, alpha: 1), isMetallic: false)
-        let tailLightMaterial = SimpleMaterial(color: UIColor(red: 0.85, green: 0.035, blue: 0.025, alpha: 1), isMetallic: false)
+        let bodyMaterial = SimpleMaterial(color: color, roughness: 0.35, isMetallic: true)
+        let glassMaterial = SimpleMaterial(color: UIColor(red: 0.10, green: 0.17, blue: 0.22, alpha: 1), roughness: 0.2, isMetallic: true)
+        let tireMaterial = SimpleMaterial(color: UIColor(white: 0.035, alpha: 1), roughness: 0.9, isMetallic: false)
 
-        let lowerBody = ModelEntity(mesh: .generateBox(size: [0.112, 0.038, 0.19]), materials: [bodyMaterial])
-        lowerBody.position.y = 0.035
+        let lowerBody = ModelEntity(mesh: .generateBox(size: [0.085, 0.030, 0.19], cornerRadius: 0.004), materials: [bodyMaterial])
+        lowerBody.position.y = 0.028
         car.addChild(lowerBody)
-        let hood = ModelEntity(mesh: .generateBox(size: [0.102, 0.018, 0.052]), materials: [bodyMaterial])
-        hood.position = [0, 0.055, -0.067]
-        car.addChild(hood)
-        let cabin = ModelEntity(mesh: .generateBox(size: [0.078, 0.038, 0.092]), materials: [glassMaterial])
-        cabin.position = [0, 0.074, 0.012]
+        let cabin = ModelEntity(mesh: .generateBox(size: [0.070, 0.028, 0.095], cornerRadius: 0.004), materials: [glassMaterial])
+        cabin.position = [0, 0.057, 0.012]
         car.addChild(cabin)
-        let roof = ModelEntity(mesh: .generateBox(size: [0.073, 0.006, 0.065]), materials: [bodyMaterial])
-        roof.position = [0, 0.096, 0.012]
+        let roof = ModelEntity(mesh: .generateBox(size: [0.066, 0.005, 0.070], cornerRadius: 0.002), materials: [bodyMaterial])
+        roof.position = [0, 0.0735, 0.012]
         car.addChild(roof)
-
-        for x: Float in [-0.056, 0.056] {
-            for z: Float in [-0.061, 0.061] {
-                let wheel = ModelEntity(mesh: .generateSphere(radius: 0.018), materials: [tireMaterial])
-                wheel.position = [x, 0.019, z]
+        for x: Float in [-0.043, 0.043] {
+            for z: Float in [-0.060, 0.060] {
+                let wheel = ModelEntity(mesh: .generateSphere(radius: 0.015), materials: [tireMaterial])
+                wheel.position = [x, 0.015, z]
                 wheel.scale = [0.5, 1.0, 1.0]
                 car.addChild(wheel)
             }
         }
-        for x: Float in [-0.034, 0.034] {
-            let frontLight = ModelEntity(mesh: .generateBox(size: [0.022, 0.009, 0.004]), materials: [headlightMaterial])
-            frontLight.position = [x, 0.046, -0.096]
-            car.addChild(frontLight)
-            let rearLight = ModelEntity(mesh: .generateBox(size: [0.018, 0.009, 0.004]), materials: [tailLightMaterial])
-            rearLight.position = [x, 0.046, 0.096]
-            car.addChild(rearLight)
-        }
-        let frontBumper = ModelEntity(mesh: .generateBox(size: [0.095, 0.012, 0.009]), materials: [trimMaterial])
-        frontBumper.position = [0, 0.026, -0.098]
-        car.addChild(frontBumper)
-        let rearBumper = ModelEntity(mesh: .generateBox(size: [0.095, 0.012, 0.009]), materials: [trimMaterial])
-        rearBumper.position = [0, 0.026, 0.098]
-        car.addChild(rearBumper)
         return car
     }
 
-    private static func addBox(to parent: Entity, name: String, size: SIMD3<Float>, position: SIMD3<Float>, color: UIColor) {
-        let material = SimpleMaterial(color: color, isMetallic: false)
+    private static func addBox(to parent: Entity, name: String, size: SIMD3<Float>, position: SIMD3<Float>,
+                               color: UIColor, roughness: Float = 0.8) {
+        let material = SimpleMaterial(color: color, roughness: .float(roughness), isMetallic: false)
         let entity = ModelEntity(mesh: .generateBox(size: size), materials: [material])
         entity.name = name
         entity.position = position

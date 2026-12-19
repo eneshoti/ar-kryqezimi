@@ -3,105 +3,84 @@ import Foundation
 import RealityKit
 
 /// Loads bundled USDZ assets without blocking scene creation or the AR session.
+///
+/// All files in `Resources/Models` are pre-normalised offline (see ASSET_PIPELINE.md):
+/// Y-up, real-world metres, front toward -Z, base at y = 0, centred on X/Z.
+/// The loader therefore only applies ONE uniform scale per asset and never rotates it.
 enum ModelAssetLoader {
-    static func loadBuilding(named assetName: String, into building: Entity, targetFootprint: Float = 0.17) {
-        guard let url = Bundle.main.url(
-            forResource: assetName,
-            withExtension: "usdz",
-            subdirectory: "Models"
-        ) else {
-            print("[ModelAssetLoader] Missing bundled building asset: Models/\(assetName).usdz")
-            return
-        }
-
-        Task { @MainActor in
-            do {
-                let loadRequest = Entity.loadAsync(contentsOf: url)
-                for try await model in loadRequest.values {
-                    let bounds = model.visualBounds(relativeTo: model)
-                    let dimensions = bounds.extents
-                    let footprint = max(dimensions.x, dimensions.z)
-                    guard footprint.isFinite, footprint > 0, dimensions.y.isFinite, dimensions.y > 0 else {
-                        print("[ModelAssetLoader] Invalid bounds in \(assetName).usdz; keeping procedural building")
-                        return
-                    }
-                    let scale = targetFootprint / footprint
-                    model.scale = SIMD3<Float>(repeating: scale)
-                    model.position = SIMD3<Float>(
-                        -bounds.center.x * scale,
-                        -bounds.min.y * scale,
-                        -bounds.center.z * scale
-                    )
-                    model.name = "\(assetName)_USDZ"
-                    for child in Array(building.children) { child.removeFromParent() }
-                    building.addChild(model)
-                    break
-                }
-            } catch {
-                print("[ModelAssetLoader] Failed to load \(assetName).usdz: \(error)")
-            }
-        }
+    /// How an asset is scaled into the miniature scene.
+    enum Fit {
+        /// Target size (scene metres) along the model's front/back axis (Z).
+        case length(Float)
+        /// Target size (scene metres) of the model's height (Y).
+        case height(Float)
+        /// Target size (scene metres) of the larger of the model's X / Z extents.
+        case footprint(Float)
     }
 
-    /// Loads `Models/kiri.usdz` and normalizes its footprint to the procedural car.
-    /// The asset is centered over the same ground contact point as the fallback.
-    static func loadKiri(into vehicle: Entity) {
+    /// Loads `Models/<asset>.usdz` and, on success, replaces every child of `holder`
+    /// (the procedural fallback geometry) with the loaded model. On any failure the
+    /// fallback stays in place so the scene is never empty.
+    static func load(_ asset: String, into holder: Entity, fit: Fit) {
         guard let url = Bundle.main.url(
-            forResource: "kiri",
+            forResource: asset,
             withExtension: "usdz",
             subdirectory: "Models"
         ) else {
-            print("[ModelAssetLoader] Missing bundled asset: Models/kiri.usdz")
+            print("[ModelAssetLoader] Missing bundled asset: Models/\(asset).usdz")
             return
         }
 
         Task { @MainActor in
             do {
-                let loadRequest = Entity.loadAsync(contentsOf: url)
-                for try await model in loadRequest.values {
-                    install(model, into: vehicle)
+                let request = Entity.loadAsync(contentsOf: url)
+                for try await model in request.values {
+                    install(model, named: asset, into: holder, fit: fit)
                     break
                 }
             } catch {
-                // Keep the procedural children in place when loading fails.
-                print("[ModelAssetLoader] Failed to load Models/kiri.usdz: \(error)")
+                print("[ModelAssetLoader] Failed to load Models/\(asset).usdz: \(error)")
             }
         }
     }
 
     @MainActor
-    private static func install(_ model: Entity, into vehicle: Entity) {
+    private static func install(_ model: Entity, named asset: String, into holder: Entity, fit: Fit) {
         let bounds = model.visualBounds(relativeTo: model)
-        let dimensions = bounds.extents
-        let longestFootprintDimension = max(dimensions.x, dimensions.z)
+        let extents = bounds.extents
 
-        guard longestFootprintDimension.isFinite,
-              longestFootprintDimension > 0,
-              dimensions.y.isFinite,
-              dimensions.y > 0 else {
-            print("[ModelAssetLoader] Invalid bounds in Models/kiri.usdz; using procedural fallback")
+        let reference: Float
+        let target: Float
+        switch fit {
+        case .length(let value):
+            reference = extents.z
+            target = value
+        case .height(let value):
+            reference = extents.y
+            target = value
+        case .footprint(let value):
+            reference = max(extents.x, extents.z)
+            target = value
+        }
+
+        guard reference.isFinite, reference > 0.0001, extents.y.isFinite, extents.y > 0.0001 else {
+            print("[ModelAssetLoader] Invalid bounds in \(asset).usdz; keeping procedural fallback")
             return
         }
 
-        // Existing procedural cars are 0.19 m long and 0.112 m wide.
-        let scale = 0.19 / longestFootprintDimension
+        let scale = target / reference
         model.scale = SIMD3<Float>(repeating: scale)
-
-        // Keep the asset's measured orientation unless device inspection
-        // shows a need for a local yaw correction.
-        let center = bounds.center
+        // Centre on X/Z and rest the base on the holder's origin.
         model.position = SIMD3<Float>(
-            -center.x * scale,
+            -bounds.center.x * scale,
             -bounds.min.y * scale,
-            -center.z * scale
+            -bounds.center.z * scale
         )
-        model.name = "KiriUSDZ"
+        model.name = "\(asset)_USDZ"
 
-        // Replace only the red procedural car's geometry; its parent entity
-        // retains the original world position and orientation.
-        for child in Array(vehicle.children) {
+        for child in Array(holder.children) {
             child.removeFromParent()
         }
-        vehicle.addChild(model)
+        holder.addChild(model)
     }
 }

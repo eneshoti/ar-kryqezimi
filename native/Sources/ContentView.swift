@@ -8,6 +8,8 @@ struct ContentView: View {
     @State private var status = "Lëviz telefonin ngadalë për të skanuar sipërfaqen."
     @State private var isPlaced = false
     @State private var selectedARScenario: ARScenario = .priority
+    @State private var selectedARAnswer: Int?
+    @State private var hasSubmittedARAnswer = false
     @State private var resetID = UUID()
     @State private var selectedAnswer: Int?
     @State private var hasAnswered = false
@@ -471,6 +473,8 @@ struct ContentView: View {
                             ForEach(ARScenario.allCases) { scenario in
                                 Button {
                                     selectedARScenario = scenario
+                                    selectedARAnswer = nil
+                                    hasSubmittedARAnswer = false
                                 } label: {
                                     Text(scenario.rawValue)
                                         .font(.system(size: 11, weight: .bold))
@@ -484,6 +488,56 @@ struct ContentView: View {
                         }
                     }
                 }
+                .padding(.horizontal, 18)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(selectedARScenario.question)
+                        .font(.system(size: 12, weight: .bold))
+                        .fixedSize(horizontal: false, vertical: true)
+                    ForEach(Array(selectedARScenario.answers.enumerated()), id: \.offset) { index, answer in
+                        Button {
+                            guard !hasSubmittedARAnswer else { return }
+                            selectedARAnswer = index
+                            hasSubmittedARAnswer = true
+                        } label: {
+                            HStack(spacing: 8) {
+                                Text(["A", "B", "C"][index])
+                                    .font(.system(size: 10, weight: .black))
+                                    .frame(width: 22, height: 22)
+                                    .background(Color.white.opacity(0.12), in: Circle())
+                                Text(answer)
+                                    .font(.system(size: 10, weight: .medium))
+                                    .multilineTextAlignment(.leading)
+                                Spacer(minLength: 0)
+                                if hasSubmittedARAnswer && selectedARAnswer == index {
+                                    Image(systemName: index == selectedARScenario.correctIndex ? "checkmark.circle.fill" : "xmark.circle.fill")
+                                        .foregroundStyle(index == selectedARScenario.correctIndex ? .green : .red)
+                                }
+                            }
+                            .padding(9)
+                            .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 11))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(hasSubmittedARAnswer || !isPlaced)
+                    }
+                    if hasSubmittedARAnswer {
+                        Text(selectedARAnswer == selectedARScenario.correctIndex ? "Saktë. " + selectedARScenario.explanation : "Jo saktë. Përgjigjja e saktë: " + selectedARScenario.answers[selectedARScenario.correctIndex] + ". " + selectedARScenario.explanation)
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(selectedARAnswer == selectedARScenario.correctIndex ? .green : .orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button("Provo përsëri") {
+                            selectedARAnswer = nil
+                            hasSubmittedARAnswer = false
+                        }
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(accent)
+                    } else if !isPlaced {
+                        Text("Vendose fillimisht kryqëzimin në një sipërfaqe.")
+                            .font(.system(size: 9))
+                            .foregroundStyle(.white.opacity(0.55))
+                    }
+                }
+                .padding(12)
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
                 .padding(.horizontal, 18)
                 HStack(spacing: 12) {
                     Label(isPlaced ? "Kryqëzimi gati" : "Skanimi aktiv", systemImage: "sensor")

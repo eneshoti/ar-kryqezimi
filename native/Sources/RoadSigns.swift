@@ -9,7 +9,7 @@ enum RoadSigns {
     }
 
     private static func pole(height: Float) -> ModelEntity {
-        let pole = ModelEntity(mesh: .generateCylinder(height: height, radius: 0.0021),
+        let pole = ModelEntity(mesh: .generateBox(size: [0.0042, height, 0.0042]),
                                materials: [SimpleMaterial(color: UIColor(white: 0.62, alpha: 1), roughness: .float(0.35), isMetallic: true)])
         pole.position = [0, height / 2, 0]
         return pole

@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import RealityKit
 
@@ -17,8 +18,11 @@ enum ModelAssetLoader {
 
         Task { @MainActor in
             do {
-                let model = try await Entity(contentsOf: url)
-                install(model, into: vehicle)
+                let loadRequest = Entity.loadAsync(contentsOf: url)
+                for try await model in loadRequest.values {
+                    install(model, into: vehicle)
+                    break
+                }
             } catch {
                 // Keep the procedural children in place when loading fails.
                 print("[ModelAssetLoader] Failed to load Models/kiri.usdz: \(error)")

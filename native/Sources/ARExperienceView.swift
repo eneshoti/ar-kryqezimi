@@ -97,8 +97,7 @@ struct ARExperienceView: UIViewRepresentable {
     func updateUIView(_ uiView: ARView, context: Context) {
         context.coordinator.status = $status
         context.coordinator.isPlaced = $isPlaced
-        context.coordinator.selectedScenario = selectedScenario
-        context.coordinator.applySelectedScenario()
+        context.coordinator.updateSelectedScenario(selectedScenario)
 
         if context.coordinator.lastResetID != resetID {
             context.coordinator.lastResetID = resetID
@@ -122,6 +121,7 @@ struct ARExperienceView: UIViewRepresentable {
         var lastResetID = UUID()
         private var placedAnchor: AnchorEntity?
         private var placedScene: Entity?
+        private var lastAppliedScenario: ARScenario?
         private var pinchStartScale: Float = 0.90
         private var isDraggingPlacedScene = false
         private var rotationStartOrientation = simd_quatf(angle: 0, axis: [0, 1, 0])
@@ -138,9 +138,11 @@ struct ARExperienceView: UIViewRepresentable {
             self.selectedScenario = selectedScenario
         }
 
-        func applySelectedScenario() {
-            guard let placedScene else { return }
-            selectedScenario.apply(to: placedScene)
+        func updateSelectedScenario(_ scenario: ARScenario) {
+            selectedScenario = scenario
+            guard lastAppliedScenario != scenario, let placedScene else { return }
+            scenario.apply(to: placedScene)
+            lastAppliedScenario = scenario
         }
 
         func updateStatusForCapabilities() {
@@ -312,6 +314,7 @@ struct ARExperienceView: UIViewRepresentable {
             let anchor = AnchorEntity(world: result.worldTransform)
             let intersection = IntersectionScene.make()
             selectedScenario.apply(to: intersection)
+            lastAppliedScenario = selectedScenario
             anchor.addChild(intersection)
             arView.scene.addAnchor(anchor)
             placedAnchor = anchor
@@ -427,6 +430,7 @@ struct ARExperienceView: UIViewRepresentable {
             placedAnchor?.removeFromParent()
             placedAnchor = nil
             placedScene = nil
+            lastAppliedScenario = nil
             pinchStartScale = 1.0
             isPlaced.wrappedValue = false
         }

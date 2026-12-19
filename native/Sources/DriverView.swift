@@ -62,7 +62,7 @@ final class DriverViewController {
         _ = sourceVehicle
 
         let label = UILabel(frame: CGRect(x: 0, y: 148 - 24, width: 220, height: 24))
-        label.autoresizingMask = [.flexibleWidth, .flexibleTop]
+        label.autoresizingMask = [.flexibleWidth, .flexibleTopMargin]
         label.tag = 77
         label.text = "  " + (DriverViewController.titles[name] ?? "Pamja e shoferit")
         label.font = .systemFont(ofSize: 11, weight: .semibold)

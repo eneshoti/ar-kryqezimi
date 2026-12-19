@@ -145,14 +145,19 @@ enum IntersectionScene {
     }
 
     private static func addTree(to root: Entity, at position: SIMD3<Float>) {
+        let tree = Entity()
+        tree.name = "StreetTree"
         let trunk = ModelEntity(mesh: .generateBox(size: [0.018, 0.075, 0.018]),
                                 materials: [SimpleMaterial(color: UIColor(red: 0.34, green: 0.21, blue: 0.12, alpha: 1), isMetallic: false)])
-        trunk.position = position + SIMD3<Float>(0, 0.037, 0)
-        root.addChild(trunk)
+        trunk.position = [0, 0.037, 0]
+        tree.addChild(trunk)
         let crown = ModelEntity(mesh: .generateSphere(radius: 0.043),
                                 materials: [SimpleMaterial(color: UIColor(red: 0.16, green: 0.43, blue: 0.22, alpha: 1), isMetallic: false)])
-        crown.position = position + SIMD3<Float>(0, 0.105, 0)
-        root.addChild(crown)
+        crown.position = [0, 0.105, 0]
+        tree.addChild(crown)
+        tree.position = position
+        root.addChild(tree)
+        ModelAssetLoader.loadBuilding(named: "tree", into: tree, targetFootprint: 0.075)
     }
 
     private static func addTrafficLight(to root: Entity, position: SIMD3<Float>, rotation: Float) {

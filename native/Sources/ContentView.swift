@@ -562,6 +562,7 @@ struct ContentView: View {
                             .background(showAdjust ? AnyShapeStyle(accent) : AnyShapeStyle(Material.ultraThinMaterial), in: Circle())
                     }
                     .accessibilityLabel("Rregullo pozicionin")
+                    .onAppear { CrashTrail.mark("UI: butoni Rregullo") }
                 }
                 Button { replaceScene() } label: {
                     Image(systemName: "arrow.triangle.2.circlepath.camera")
@@ -735,6 +736,7 @@ struct ContentView: View {
             }
         }
         .animation(.easeOut(duration: 0.2), value: lesson.message)
+        .onAppear { CrashTrail.mark("UI: paneli i mësimit") }
     }
 
     private var arResultPanel: some View {

@@ -73,6 +73,7 @@ struct ARExperienceView: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: ARView, context: Context) {
+        if context.coordinator.isTracingUpdates { CrashTrail.mark("updateUIView") }
         context.coordinator.status = $status
         context.coordinator.isPlaced = $isPlaced
 
@@ -113,6 +114,7 @@ struct ARExperienceView: UIViewRepresentable {
         private var highlightedDriver: String?
         private var signalEntity: Entity?
         private var framesAfterPlacement = -1
+        var isTracingUpdates: Bool { framesAfterPlacement >= 0 }
         private let minimumSceneScale: Float = 0.25
         private let maximumSceneScale: Float = 2.0
         private var meshAnchorIDs = Set<UUID>()
@@ -155,6 +157,7 @@ struct ARExperienceView: UIViewRepresentable {
         /// Called on every SwiftUI update: re-lays the scene when the lesson or restart token changed.
         func syncLesson() {
             guard let placedScene else { return }
+            if isTracingUpdates { CrashTrail.mark("syncLesson") }
             if lastAppliedScenario != lesson.scenario || lastRestartToken != lesson.restartToken {
                 resetLessonVisuals(on: placedScene)
             }
@@ -252,13 +255,17 @@ struct ARExperienceView: UIViewRepresentable {
             guard let arView else { return }
             if framesAfterPlacement >= 0 {
                 framesAfterPlacement += 1
-                if framesAfterPlacement == 1 || framesAfterPlacement == 30 || framesAfterPlacement == 120 {
+                if framesAfterPlacement <= 12 || framesAfterPlacement % 20 == 0 {
                     CrashTrail.mark("Kuadri \(framesAfterPlacement) pas vendosjes")
                 }
                 if framesAfterPlacement > 120 { framesAfterPlacement = -1 }
             }
+            let trace = framesAfterPlacement >= 1 && framesAfterPlacement <= 3
+            if trace { CrashTrail.mark("tick: driver") }
             driver.mirror(host: arView, sceneRoot: placedScene)
+            if trace { CrashTrail.mark("tick: sinjali") }
             updateOvertakeSignal(camera: arView.cameraTransform.translation)
+            if trace { CrashTrail.mark("tick: badges/rings") }
 
             let camera = arView.cameraTransform.translation
             for badge in badges.values {

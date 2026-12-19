@@ -31,7 +31,9 @@ enum ARScenario: String, CaseIterable, Identifiable {
 
     var correctIndex: Int {
         switch self {
-        case .priority, .leftTurn, .stop, .pedestrians, .trafficLights: return 0
+        case .priority: return 0
+        case .leftTurn, .stop, .pedestrians: return 1
+        case .trafficLights: return 2
         }
     }
 

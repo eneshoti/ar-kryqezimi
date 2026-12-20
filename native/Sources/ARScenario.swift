@@ -22,6 +22,8 @@ enum ARScenario: String, CaseIterable, Identifiable {
         let reason: String
         /// Seconds until it has cleared the junction (the next rank may be tapped after that).
         let clearDelay: Double
+        /// Why it goes at this moment (shown on the AR card when it is right and in the AR explanation).
+        var why: String = ""
     }
 
     private static let vehicleClear = 1.9
@@ -57,8 +59,39 @@ enum ARScenario: String, CaseIterable, Identifiable {
     }
 
     var participants: [Participant] {
-        baseParticipants.map {
-            Participant(name: ARScenario.mapped($0.name), rank: $0.rank, reason: $0.reason, clearDelay: $0.clearDelay)
+        let texts = whyTexts
+        return baseParticipants.map {
+            Participant(name: ARScenario.mapped($0.name), rank: $0.rank, reason: $0.reason, clearDelay: $0.clearDelay,
+                        why: texts[$0.name] ?? "")
+        }
+    }
+
+    /// Positive explanation per road user (base names; the words are relative, so they fit every variant).
+    private var whyTexts: [String: String] {
+        switch self {
+        case .priority:
+            return ["Vehicle_East": "Në të djathtë të tij nuk vjen askush, prandaj kalon i pari.",
+                    "Vehicle_South": "Automjeti në të djathtën e tij kaloi. Tani rruga është e lirë.",
+                    "Vehicle_West": "Priti automjetin nga e djathta. Kalon i fundit."]
+        case .leftTurn:
+            return ["Vehicle_East": "Shkon drejt. Automjeti përballë kthen majtas dhe duhet t'i lërë përparësi.",
+                    "Vehicle_West": "Kthen majtas, prandaj priti automjetin që vinte përballë."]
+        case .stop:
+            return ["Vehicle_South": "Është në rrugën kryesore (shenja e verdhë). Kalon pa u ndalur.",
+                    "Vehicle_North": "Është në rrugën kryesore (shenja e verdhë). Kalon pa u ndalur.",
+                    "Vehicle_West": "Shenja STOP: ndaloi plotësisht dhe kalon kur rruga kryesore është e lirë."]
+        case .pedestrians:
+            return ["Pedestrian_A": "Këmbësori në vendkalim ka përparësi.",
+                    "Pedestrian_B": "Këmbësori në vendkalim ka përparësi.",
+                    "Vehicle_West": "Priti para vendkalimit derisa këmbësorët ta lirojnë.",
+                    "Vehicle_East": "Priti para vendkalimit derisa këmbësorët ta lirojnë."]
+        case .trafficLights:
+            return ["Vehicle_North": "Ka dritë jeshile: kalon.",
+                    "Vehicle_South": "Ka dritë jeshile: kalon.",
+                    "Vehicle_West": "Priti në të kuqe. Tani ka jeshile dhe kalon.",
+                    "Vehicle_East": "Priti në të kuqe. Tani ka jeshile dhe kalon."]
+        case .overtaking:
+            return ["Vehicle_Overtake": "Korsia përballë mbeti e lirë për gjithë manovrën."]
         }
     }
 
@@ -192,6 +225,9 @@ enum ARScenario: String, CaseIterable, Identifiable {
         if self == .overtaking {
             OvertakeScene.reset(in: root)
             root.findRecursively(named: "Vehicle_Overtake")?.findRecursively(named: "Blinker")?.isEnabled = false
+            for name in ["Vehicle_Overtake", "Truck_Slow", "Oncoming_0", "Oncoming_1", "Oncoming_2"] {
+                root.findRecursively(named: name)?.findRecursively(named: "BrakeLights")?.isEnabled = false
+            }
         }
 
         for spec in IntersectionScene.vehicleSpecs {
@@ -203,6 +239,7 @@ enum ARScenario: String, CaseIterable, Identifiable {
             vehicle.findRecursively(named: "Badge")?.removeFromParent()
             vehicle.findRecursively(named: "TapRing")?.isEnabled = false
             vehicle.findRecursively(named: "Blinker")?.isEnabled = false
+            vehicle.findRecursively(named: "BrakeLights")?.isEnabled = true
         }
 
         for start in ARScenario.pedestrianStarts {
@@ -219,6 +256,9 @@ enum ARScenario: String, CaseIterable, Identifiable {
         root.findRecursively(named: "LessonPivot")?.orientation = ARScenario.variantRotation
 
         root.allDescendants().filter { $0.name == "StopSign" }.forEach { $0.isEnabled = (self == .stop) }
+        for marking in ["GiveWaySign", "GiveWayMarking", "StopMarking"] {
+            root.findRecursively(named: marking)?.isEnabled = (self == .stop)
+        }
         root.allDescendants().filter { $0.name == "PrioritySign" }.forEach { $0.isEnabled = (self == .stop) }
 
         // Signals exist only in the traffic-light lesson: north/south green, east/west red.
@@ -318,6 +358,7 @@ enum ARScenario: String, CaseIterable, Identifiable {
             return  // driven by OvertakeScene.overtake(in:tapTime:), which needs the cycle time
         }
         guard let spec = IntersectionScene.spec(named: name) else { return }
+        root.findRecursively(named: name)?.findRecursively(named: "BrakeLights")?.isEnabled = false
         if self == .leftTurn && name == ARScenario.mapped("Vehicle_West") {
             await turnLeft(spec, in: root)
             return
@@ -360,6 +401,17 @@ enum ARScenario: String, CaseIterable, Identifiable {
         return base.map { point, heading, duration in
             let h = r.act(SIMD3<Float>(heading.x, 0, heading.y))
             return (r.act(point), SIMD2<Float>(h.x, h.z), duration)
+        }
+    }
+
+    /// Sets the lights instantly: before (main road green) or after the change (side road green).
+    func setSignals(changed: Bool, in root: Entity) {
+        guard self == .trafficLights else { return }
+        let mainRoad = Set(["N", "S"].map(ARScenario.mappedSignal))
+        for id in ["N", "S", "W", "E"] {
+            guard let signal = root.findRecursively(named: "TrafficSignal_\(id)") else { continue }
+            let green = mainRoad.contains(id) != changed
+            setLamp(on: signal, to: green ? "SignalGreen" : "SignalRed")
         }
     }
 

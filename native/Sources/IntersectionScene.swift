@@ -167,6 +167,25 @@ enum IntersectionScene {
         addPrioritySign(to: pivot, position: [-0.19, 0.014, -0.235], facing: [0, -1])
         addPrioritySign(to: pivot, position: [0.19, 0.014, 0.235], facing: [0, 1])
 
+        // The other side road gets "give way" (sign + shark teeth); the STOP approach gets STOP on the asphalt.
+        let giveWay = RoadSigns.makeGiveWay()
+        giveWay.name = "GiveWaySign"
+        giveWay.position = [0.235, 0.014, -0.185]
+        giveWay.orientation = orientation(heading: [1, 0])
+        pivot.addChild(giveWay)
+
+        let teeth = RoadSigns.makeSharkTeeth(width: 0.13)
+        teeth.name = "GiveWayMarking"
+        teeth.position = [stopLineDistance + 0.004, 0.0072, -laneOffset]
+        teeth.orientation = simd_quatf(angle: .pi / 2, axis: [0, 1, 0])   // row along Z, apexes toward +X (east)
+        pivot.addChild(teeth)
+
+        let stopText = RoadSigns.makeRoadText("STOP")
+        stopText.name = "StopMarking"
+        stopText.position = [-0.455, 0.0073, laneOffset]   // behind the waiting car, so it stays visible
+        stopText.orientation = orientation(heading: [1, 0])               // reads toward the junction (+X)
+        pivot.addChild(stopText)
+
         // People standing on the pavements keep the street alive in every lesson.
         addPedestrian(to: root, name: "Bystander_A", position: [0.30, 0.014, -0.19], heading: [-1, 0],
                       shirt: UIColor(red: 0.90, green: 0.75, blue: 0.20, alpha: 1), tappable: false)
@@ -442,6 +461,20 @@ enum IntersectionScene {
         }
         vehicle.addChild(headlights)
 
+        // Soft contact shadow right under the body: without it the model seems to float above the road.
+        vehicle.addChild(contactShadow(width: halfWidth * 2.15, depth: length * 1.02))
+
+        // Brake lights: on while the vehicle waits at the line, off when it drives away.
+        let brake = Entity()
+        brake.name = "BrakeLights"
+        for side: Float in [-1, 1] {
+            let lamp = ModelEntity(mesh: .generateBox(size: [0.011, 0.006, 0.002]),
+                                   materials: [UnlitMaterial(color: UIColor(red: 1.0, green: 0.08, blue: 0.06, alpha: 1))])
+            lamp.position = [side * halfWidth * 0.62, 0.027, length / 2 + 0.0015]
+            brake.addChild(lamp)
+        }
+        vehicle.addChild(brake)
+
         // Blinking turn signal on the left side (left-turn lesson).
         let blinker = Entity()
         blinker.name = "Blinker"
@@ -493,6 +526,53 @@ enum IntersectionScene {
 
     /// Numbered badge that floats above an entity once the learner has chosen it.
     /// Its +Z face carries the number; the AR coordinator keeps that face turned to the camera.
+    /// Two stacked translucent dark planes: a darker core and a lighter fringe.
+    static func contactShadow(width: Float, depth: Float) -> Entity {
+        let shadow = Entity()
+        shadow.name = "ContactShadow"
+        for (grow, opacity, y) in [(Float(0.016), Float(0.16), Float(0.0004)), (Float(0), Float(0.34), Float(0.0007))] {
+            var material = UnlitMaterial(color: .black)
+            material.blending = .transparent(opacity: PhysicallyBasedMaterial.Opacity(scale: opacity))
+            let w = width + grow, d = depth + grow
+            let plane = ModelEntity(mesh: .generatePlane(width: w, depth: d, cornerRadius: min(w, d) * 0.45),
+                                    materials: [material])
+            plane.position = [0, y, 0]
+            shadow.addChild(plane)
+        }
+        return shadow
+    }
+
+    /// Floating explanation card (dark panel, coloured title, wrapped text). Its front faces +Z;
+    /// the coordinator turns it toward the camera every frame.
+    static func makeCard(title: String, body: String, color: UIColor, width: Float = 0.26) -> Entity {
+        let card = Entity()
+        card.name = "ExplainCard"
+        let pad: Float = 0.010
+        let titleMesh = MeshResource.generateText(title, extrusionDepth: 0.0004,
+                                                  font: .systemFont(ofSize: 0.016, weight: .heavy))
+        let bodyMesh = MeshResource.generateText(body, extrusionDepth: 0.0004,
+                                                 font: .systemFont(ofSize: 0.0125, weight: .semibold),
+                                                 containerFrame: CGRect(x: 0, y: -0.3, width: CGFloat(width - 2 * pad), height: 0.3),
+                                                 alignment: .left, lineBreakMode: .byWordWrapping)
+        let tb = titleMesh.bounds, bb = bodyMesh.bounds
+        let titleHeight = tb.extents.y
+        let bodyHeight = bb.extents.y
+        let height = pad * 3 + titleHeight + bodyHeight
+        let panel = ModelEntity(mesh: .generateBox(size: [width, height, 0.003]),
+                                materials: [UnlitMaterial(color: UIColor(white: 0.07, alpha: 1))])
+        card.addChild(panel)
+        let stripe = ModelEntity(mesh: .generateBox(size: [0.004, height, 0.0034]), materials: [UnlitMaterial(color: color)])
+        stripe.position = [-width / 2 + 0.002, 0, 0]
+        card.addChild(stripe)
+        let titleEntity = ModelEntity(mesh: titleMesh, materials: [UnlitMaterial(color: color)])
+        titleEntity.position = [-width / 2 + pad - tb.min.x, height / 2 - pad - tb.max.y, 0.0018]
+        card.addChild(titleEntity)
+        let bodyEntity = ModelEntity(mesh: bodyMesh, materials: [UnlitMaterial(color: UIColor(white: 0.95, alpha: 1))])
+        bodyEntity.position = [-width / 2 + pad - bb.min.x, height / 2 - 2 * pad - titleHeight - bb.max.y, 0.0018]
+        card.addChild(bodyEntity)
+        return card
+    }
+
     static func makeBadge(number: Int) -> Entity {
         let badge = Entity()
         badge.name = "Badge"
@@ -521,6 +601,7 @@ enum IntersectionScene {
                               heading: SIMD2<Float>, shirt: UIColor, tappable: Bool = true) {
         let person = makePerson(shirt: shirt, trousers: UIColor(white: 0.14, alpha: 1))
         person.name = name
+        person.addChild(contactShadow(width: 0.026, depth: 0.020))
         person.position = position
         person.orientation = orientation(heading: heading)
 

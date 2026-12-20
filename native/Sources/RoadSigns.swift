@@ -85,4 +85,78 @@ enum RoadSigns {
         sign.addChild(face)
         return sign
     }
+
+    // MARK: - Give way (triangle) and road markings
+
+    /// Flat triangle in the XY plane, visible from both sides. `points` are (x, y) corners.
+    static func flatTriangle(_ points: [SIMD2<Float>], color: UIColor, z: Float, unlit: Bool = false) -> ModelEntity? {
+        var descriptor = MeshDescriptor(name: "triangle")
+        let p = points.map { SIMD3<Float>($0.x, $0.y, z) }
+        descriptor.positions = MeshBuffers.Positions(p + p)
+        descriptor.normals = MeshBuffers.Normals([SIMD3<Float>](repeating: [0, 0, -1], count: 3) + [SIMD3<Float>](repeating: [0, 0, 1], count: 3))
+        descriptor.primitives = .triangles([0, 1, 2, 5, 4, 3])
+        guard let mesh = try? MeshResource.generate(from: [descriptor]) else { return nil }
+        let surface: Material = unlit ? UnlitMaterial(color: color) : RoadSigns.material(color)
+        return ModelEntity(mesh: mesh, materials: [surface])
+    }
+
+    /// Red-bordered white triangle pointing down: "Give way" (Jep përparësi), on a pole.
+    static func makeGiveWay() -> Entity {
+        let sign = Entity()
+        let poleHeight: Float = 0.082
+        sign.addChild(pole(height: poleHeight + 0.01))
+        let face = Entity()
+        let side: Float = 0.062
+        face.position = [0, poleHeight + side * 0.30, -0.0035]
+        func corners(_ s: Float) -> [SIMD2<Float>] {
+            let h = s * sqrt(3) / 2
+            return [[-s / 2, h / 3], [s / 2, h / 3], [0, -2 * h / 3]]
+        }
+        let layers: [(Float, UIColor, Float)] = [
+            (side + 0.004, UIColor(white: 0.55, alpha: 1), 0.0012),
+            (side, UIColor(red: 0.80, green: 0.06, blue: 0.08, alpha: 1), -0.0004),
+            (side * 0.66, UIColor(white: 0.97, alpha: 1), -0.0012)
+        ]
+        for (size, color, z) in layers {
+            if let triangle = flatTriangle(corners(size), color: color, z: z) { face.addChild(triangle) }
+        }
+        sign.addChild(face)
+        return sign
+    }
+
+    /// "STOP" written on the asphalt, elongated along the lane and readable by the driver approaching.
+    /// The returned entity lies flat; the letters read toward its local -Z (orient it with the driving direction).
+    static func makeRoadText(_ text: String) -> Entity {
+        let container = Entity()
+        let mesh = MeshResource.generateText(text, extrusionDepth: 0.0002,
+                                             font: .systemFont(ofSize: 0.026, weight: .heavy))
+        let letters = ModelEntity(mesh: mesh, materials: [UnlitMaterial(color: UIColor(white: 0.93, alpha: 1))])
+        let bounds = mesh.bounds
+        let holder = Entity()
+        letters.position = [-bounds.center.x, -bounds.center.y, 0]
+        holder.addChild(letters)
+        holder.scale = [1, 1.7, 1]
+        // Lie flat: the letters' up (+Y) points along the driving direction (-Z of the container).
+        holder.orientation = simd_quatf(angle: -.pi / 2, axis: [1, 0, 0])
+        container.addChild(holder)
+        return container
+    }
+
+    /// Row of triangles across a lane ("shark teeth"), apexes toward the approaching driver.
+    /// Built in the container's XZ plane: the row runs along X, the driver comes from +Z.
+    static func makeSharkTeeth(width: Float) -> Entity {
+        let container = Entity()
+        let count = 5
+        let tooth = width / Float(count)
+        for index in 0..<count {
+            let x0 = -width / 2 + tooth * Float(index) + tooth * 0.12
+            let x1 = x0 + tooth * 0.76
+            if let t = flatTriangle([[x0, 0], [x1, 0], [(x0 + x1) / 2, tooth * 0.95]],
+                                    color: UIColor(white: 0.93, alpha: 1), z: 0, unlit: true) {
+                t.orientation = simd_quatf(angle: .pi / 2, axis: [1, 0, 0])   // +Y (apex) → +Z, toward the driver
+                container.addChild(t)
+            }
+        }
+        return container
+    }
 }

@@ -683,7 +683,9 @@ struct ContentView: View {
             case .answering:
                 arAnsweringPanel
             case .finished:
-                if lesson.isExam && lesson.examFinished {
+                if lesson.explainStep != nil {
+                    arExplainPanel
+                } else if lesson.isExam && lesson.examFinished {
                     arExamSummary
                 } else {
                     arResultPanel
@@ -784,7 +786,7 @@ struct ContentView: View {
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 10) {
                 if lesson.scenario != .overtaking {
-                    arSecondaryButton("Shiko radhën", icon: "play.fill") { lesson.requestReplay() }
+                    arSecondaryButton("Shpjegimi në AR", icon: "play.rectangle.fill") { lesson.startExplanation() }
                 }
                 if !lesson.isExam {
                     arSecondaryButton("Provo", icon: "arrow.counterclockwise") { lesson.restart() }
@@ -793,6 +795,55 @@ struct ContentView: View {
                     Label(lesson.isExam
                           ? (lesson.examIndex + 1 < lesson.examItems.count ? "Pyetja tjetër" : "Rezultati")
                           : "Tjetri", systemImage: "arrow.right")
+                        .font(.system(size: 12, weight: .bold))
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 11)
+                        .background(accent, in: Capsule())
+                        .foregroundStyle(ink)
+                }
+                Spacer()
+            }
+        }
+    }
+
+    /// Controls for the step-by-step explanation shown in AR.
+    private var arExplainPanel: some View {
+        let step = lesson.explainStep ?? 0
+        let count = lesson.explainStepCount
+        let order = lesson.explainOrder
+        let text: String = step == 0
+            ? lesson.scenario.rule
+            : (step - 1 < order.count ? order[step - 1].why : "")
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("SHPJEGIMI NË AR · HAPI \(step + 1) NGA \(count)")
+                    .font(.system(size: 9, weight: .black))
+                    .tracking(1.3)
+                    .foregroundStyle(accent)
+                Spacer()
+                Button { lesson.endExplanation() } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 12, weight: .bold))
+                        .frame(width: 30, height: 30)
+                        .background(Color.white.opacity(0.12), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Mbyll shpjegimin")
+            }
+            Text(step == 0 ? "Shiko kartën mbi kryqëzim, pastaj shko hap pas hapi." : "Kartat mbi rrugë tregojnë pse kalon ky tani.")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.white.opacity(0.7))
+            Text(text)
+                .font(.system(size: 14, weight: .semibold))
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                arSecondaryButton("Mbrapa", icon: "chevron.left") { lesson.previousExplanation() }
+                    .disabled(step == 0)
+                    .opacity(step == 0 ? 0.4 : 1)
+                Button {
+                    if step + 1 < count { lesson.nextExplanation() } else { lesson.endExplanation() }
+                } label: {
+                    Label(step + 1 < count ? "Para" : "Mbaro", systemImage: step + 1 < count ? "chevron.right" : "checkmark")
                         .font(.system(size: 12, weight: .bold))
                         .padding(.horizontal, 16)
                         .padding(.vertical, 11)
@@ -858,6 +909,10 @@ struct ContentView: View {
                 railButton(icon: "figure.walk", active: lesson.streetLevel,
                            label: lesson.streetLevel ? "Dil nga kryqëzimi" : "Hyr në kryqëzim") {
                     lesson.toggleStreetLevel()
+                }
+                railButton(icon: "cube.transparent", active: lesson.occlusion,
+                           label: lesson.occlusion ? "Fik fshehjen pas objekteve reale" : "Ndiz fshehjen pas objekteve reale") {
+                    lesson.occlusion.toggle()
                 }
                 railButton(icon: "hand.raised.fill", active: lesson.handGestures,
                            label: lesson.handGestures ? "Fik gjestet me dorë" : "Ndiz gjestet me dorë") {

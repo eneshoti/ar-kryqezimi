@@ -53,6 +53,15 @@ struct ARExperienceView: UIViewRepresentable {
         arView.session.delegate = context.coordinator
         arView.session.run(configuration, options: [.resetTracking, .removeExistingAnchors])
 
+        // Apple's standard scanning guide (the animated phone) until a horizontal surface is found.
+        let coaching = ARCoachingOverlayView()
+        coaching.session = arView.session
+        coaching.goal = .horizontalPlane
+        coaching.activatesAutomatically = true
+        coaching.frame = arView.bounds
+        coaching.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        arView.addSubview(coaching)
+
         let tap = UITapGestureRecognizer(
             target: context.coordinator,
             action: #selector(Coordinator.handleTap(_:))
@@ -113,6 +122,10 @@ struct ARExperienceView: UIViewRepresentable {
         private var lastAdjustToken: UUID?
         private var highlightedDriver: String?
         private var lastReplayToken: UUID?
+        private var lastExplainStep: Int?
+        private var cards: [Entity] = []
+        private var transientCard: Entity?
+        lazy var occlusion = OcclusionManager(arView: arView)
         private var lastStreetLevel = false
         private var savedSceneTransform: Transform?
         // Hand gestures
@@ -203,6 +216,96 @@ struct ARExperienceView: UIViewRepresentable {
                 setStreetLevel(lesson.streetLevel)
             }
             if !lesson.handGestures { hideHandCursor() }
+            occlusion.setEnabled(lesson.occlusion)
+            if lastExplainStep != lesson.explainStep {
+                lastExplainStep = lesson.explainStep
+                let step = lesson.explainStep
+                Task { @MainActor [weak self] in self?.showExplanation(step: step) }
+            }
+        }
+
+        // MARK: - Explanation in AR (step by step, cards floating above the road users)
+
+        private func removeCards() {
+            cards.forEach { $0.removeFromParent() }
+            cards.removeAll()
+            transientCard = nil
+        }
+
+        @MainActor
+        private func addCard(_ card: Entity, at position: SIMD3<Float>, in root: Entity) {
+            card.position = position
+            root.addChild(card)
+            cards.append(card)
+        }
+
+        @MainActor
+        private func showExplanation(step: Int?) {
+            guard let root = placedScene else { return }
+            removeCards()
+            guard let step else { return }
+            let scenario = lesson.scenario
+            cancelLessonTasks()
+            scenario.apply(to: root)
+            badges.removeAll()
+            let order = lesson.explainOrder
+            let arrows = root.findRecursively(named: "RouteArrows")
+
+            if step == 0 {
+                for name in rings.keys { setRing(name, .idle) }
+                let rule = scenario.rule.replacingOccurrences(of: "Rregulli: ", with: "")
+                addCard(IntersectionScene.makeCard(title: "Rregulli", body: rule, color: IntersectionScene.mint, width: 0.30),
+                        at: [0, 0.26, 0], in: root)
+                return
+            }
+            guard step - 1 < order.count else { return }
+            let current = order[step - 1]
+
+            // Those who already passed are gone; the current one is highlighted; the rest still wait.
+            for passed in order.prefix(step - 1) {
+                root.findRecursively(named: passed.name)?.isEnabled = false
+                setRing(passed.name, .hidden)
+            }
+            for waiting in order.dropFirst(step) { setRing(waiting.name, .idle) }
+            setRing(current.name, .accepted)
+            arrows?.children.forEach { $0.isEnabled = ($0.name == "Route_\(current.name)") }
+            scenario.setSignals(changed: scenario == .trafficLights && current.rank > 0, in: root)
+
+            guard let host = root.findRecursively(named: current.name) else { return }
+            let badge = IntersectionScene.makeBadge(number: step)
+            badge.position = [0, current.name.hasPrefix("Vehicle_") ? 0.14 : 0.13, 0]
+            host.addChild(badge)
+            badges[current.name] = badge
+            let title = (step - 1 < LessonSession.ordinals.count ? LessonSession.ordinals[step - 1] : "\(step).") + " kalon"
+            addCard(IntersectionScene.makeCard(title: title, body: current.why,
+                                               color: UIColor(red: 0.20, green: 0.90, blue: 0.40, alpha: 1)),
+                    at: host.position(relativeTo: root) + [0, 0.25, 0], in: root)
+
+            // Let the student see it drive after reading.
+            lessonTasks.append(Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 1_800_000_000)
+                guard !Task.isCancelled else { return }
+                if current.name.hasPrefix("Vehicle_") { SpatialSound.play("engine_drive", on: host, gain: -4) }
+                await scenario.depart(current.name, in: root)
+            })
+        }
+
+        /// Short-lived card above a road user right after a tap: why it is right, or why not yet.
+        @MainActor
+        private func flashCard(over name: String, title: String, body: String, color: UIColor, seconds: Double) {
+            guard let root = placedScene, let entity = root.findRecursively(named: name), !body.isEmpty else { return }
+            if let old = transientCard {
+                old.removeFromParent()
+                cards.removeAll { $0 === old }
+            }
+            let card = IntersectionScene.makeCard(title: title, body: body, color: color)
+            addCard(card, at: entity.position(relativeTo: root) + [0, 0.25, 0], in: root)
+            transientCard = card
+            lessonTasks.append(Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                card.removeFromParent()
+                self?.cards.removeAll { $0 === card }
+            })
         }
 
         // MARK: - Replay of the correct order
@@ -388,6 +491,7 @@ struct ARExperienceView: UIViewRepresentable {
 
         private func resetLessonVisuals(on root: Entity) {
             cancelLessonTasks()
+            removeCards()
             overtake.stop()
             let scenario = lesson.scenario
             CrashTrail.mark("Skenari \(scenario.rawValue): apply")
@@ -457,12 +561,13 @@ struct ARExperienceView: UIViewRepresentable {
                 }
                 if framesAfterPlacement > 120 { framesAfterPlacement = -1 }
             }
-            let trace = framesAfterPlacement >= 1 && framesAfterPlacement <= 3
-            if trace { CrashTrail.mark("tick: driver") }
             driver.mirror(host: arView, sceneRoot: placedScene)
-            if trace { CrashTrail.mark("tick: badges/rings") }
 
             let camera = arView.cameraTransform.translation
+            for card in cards {
+                let position = card.position(relativeTo: nil)
+                card.look(at: position + (position - camera), from: position, relativeTo: nil)
+            }
             for badge in badges.values {
                 let position = badge.position(relativeTo: nil)
                 // Look AWAY from the camera so the badge's +Z face (the number) points at the viewer.
@@ -515,6 +620,8 @@ struct ARExperienceView: UIViewRepresentable {
             if scenario == .overtaking, name == "Vehicle_Overtake", lesson.phase == .answering,
                !lesson.accepted.contains(name), !overtake.isSafeNow() {
                 lesson.registerMistake("Korsia përballë nuk është e lirë për gjithë manovrën. Prit të kalojë automjeti që vjen.")
+                flashCard(over: name, title: "Jo tani", body: "Automjeti përballë do të ishte në korsinë tënde gjatë manovrës.",
+                          color: UIColor(red: 1.0, green: 0.35, blue: 0.25, alpha: 1), seconds: 3.0)
                 UINotificationFeedbackGenerator().notificationOccurred(.error)
                 SpatialSound.play("horn", on: root.findRecursively(named: "Oncoming_0"))
                 setRing(name, .wrong)
@@ -535,9 +642,11 @@ struct ARExperienceView: UIViewRepresentable {
                 UINotificationFeedbackGenerator().notificationOccurred(.warning)
                 SoundManager.shared.play("blip_low")
 
-            case .wrong:
+            case .wrong(let reason):
                 UINotificationFeedbackGenerator().notificationOccurred(.error)
                 setRing(name, .wrong)
+                flashCard(over: name, title: "Jo ende", body: reason,
+                          color: UIColor(red: 1.0, green: 0.35, blue: 0.25, alpha: 1), seconds: 3.2)
                 if name.hasPrefix("Vehicle_") {
                     nearMiss(wrong: name, in: root)
                 } else {
@@ -557,6 +666,10 @@ struct ARExperienceView: UIViewRepresentable {
                 if name.hasPrefix("Vehicle_") { SpatialSound.play("engine_drive", on: root.findRecursively(named: name), gain: -4) }
                 root.findRecursively(named: "Route_\(name)")?.isEnabled = false
                 setRing(name, .accepted)
+                if let why = scenario.participants.first(where: { $0.name == name })?.why {
+                    flashCard(over: name, title: "Saktë", body: why,
+                              color: UIColor(red: 0.20, green: 0.90, blue: 0.40, alpha: 1), seconds: 2.6)
+                }
                 if scenario == .overtaking { overtake.freeze() }
 
                 if let host = root.findRecursively(named: name) {
@@ -618,12 +731,24 @@ struct ARExperienceView: UIViewRepresentable {
                     meshAnchorIDs.insert(anchor.identifier)
                 }
             }
+            updateOcclusion(anchors)
+        }
+
+        func session(_ session: ARSession, didUpdate anchors: [ARAnchor]) {
+            updateOcclusion(anchors)
         }
 
         func session(_ session: ARSession, didRemove anchors: [ARAnchor]) {
             for anchor in anchors {
                 meshAnchorIDs.remove(anchor.identifier)
             }
+            occlusion.remove(anchors)
+        }
+
+        /// Occluders are only needed once the scene is placed (they need the height of its surface).
+        private func updateOcclusion(_ anchors: [ARAnchor], force: Bool = false) {
+            guard lesson.occlusion, let anchor = placedAnchor else { return }
+            occlusion.update(anchors, planeY: anchor.position(relativeTo: nil).y, force: force)
         }
 
         func session(_ session: ARSession, didUpdate frame: ARFrame) {
@@ -774,6 +899,8 @@ struct ARExperienceView: UIViewRepresentable {
             Task { @MainActor in SoundManager.shared.play("place") }
             resetLessonVisuals(on: intersection)
             CrashTrail.mark("Vendosja: skenari u aplikua")
+            occlusion.attach(arView)
+            if let anchors = arView.session.currentFrame?.anchors { updateOcclusion(anchors, force: true) }
             framesAfterPlacement = 0
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             status.wrappedValue = "Kryqëzimi u vendos."
@@ -817,6 +944,7 @@ struct ARExperienceView: UIViewRepresentable {
         }
 
         func removePlacedScene() {
+            occlusion.removeAll()
             savedSceneTransform = nil
             lastStreetLevel = false
             hideHandCursor()

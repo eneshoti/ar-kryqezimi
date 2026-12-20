@@ -43,6 +43,43 @@ final class LessonSession: ObservableObject {
     @Published private(set) var streetLevel = false
     /// Hand gestures in front of the camera (Vision hand pose).
     @Published var handGestures = false
+    /// Real objects (walls, furniture, people, hands) hide the virtual scene behind them.
+    @Published var occlusion = true
+    /// Step of the AR explanation (0 = the rule, 1...n = each road user in order); nil when closed.
+    @Published private(set) var explainStep: Int?
+
+    var explainStepCount: Int { scenario.participants.count + 1 }
+
+    /// Road users in the order they pass (stable for equal ranks).
+    var explainOrder: [ARScenario.Participant] {
+        scenario.participants.enumerated()
+            .sorted { ($0.element.rank, $0.offset) < ($1.element.rank, $1.offset) }
+            .map { $0.element }
+    }
+
+    static let ordinals = ["I pari", "I dyti", "I treti", "I katërti", "I pesti"]
+
+    func startExplanation() {
+        guard phase == .finished, scenario != .overtaking else { return }
+        explainStep = 0
+    }
+
+    func nextExplanation() {
+        guard let step = explainStep else { return }
+        explainStep = min(step + 1, explainStepCount - 1)
+    }
+
+    func previousExplanation() {
+        guard let step = explainStep else { return }
+        explainStep = max(step - 1, 0)
+    }
+
+    func endExplanation() {
+        explainStep = nil
+        restartToken = UUID()   // put the scene back to a clean state
+        phase = .finished
+    }
+
     /// Asks the UI to go to the next lesson (sent by a hand gesture).
     @Published private(set) var advanceToken = UUID()
 
@@ -84,6 +121,10 @@ final class LessonSession: ObservableObject {
 
     /// Next lesson in practice, next question in an exam, or the exam summary after the last one.
     func advance() {
+        if let step = explainStep {
+            if step + 1 < explainStepCount { nextExplanation() } else { endExplanation() }
+            return
+        }
         if isExam {
             if examFinished {
                 endExam()
@@ -156,6 +197,7 @@ final class LessonSession: ObservableObject {
     }
 
     private func resetProgress() {
+        explainStep = nil
         // A new situation every time: the same rule seen from another side (not for overtaking).
         ARScenario.variant = scenario == .overtaking ? 0 : Int.random(in: 0..<4)
         driverView = nil

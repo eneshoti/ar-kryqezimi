@@ -66,4 +66,11 @@ save('place', (n * 0.8 + sweep * 0.5) * np.sin(np.pi * np.minimum(t / 0.7, 1)) *
 # Traffic-light phase change: soft relay click.
 save('signal_change', click(700, 0.08) * 1.0, 0.5)
 
+# Emergency siren (European two-tone "nee-naw"): 2.4 s, alternating 466 / 622 Hz every 0.5 s.
+t = t_axis(2.4)
+freq = np.where((t // 0.5) % 2 == 0, 466.0, 622.0)
+phase = 2 * np.pi * np.cumsum(freq) / SR
+x = np.sin(phase) + 0.35 * np.sign(np.sin(phase)) + 0.2 * np.sin(2 * phase)
+save('siren', x * env(len(t), 0.03, 0.15), 0.55)
+
 print('sounds written to', os.path.abspath(OUT))

@@ -78,8 +78,8 @@ workflows:
           unzip -l native/ARKryqezimiNative.ipa | grep -c "Models/.*usdz"
           SOUNDS=$(unzip -l native/ARKryqezimiNative.ipa | grep -c "Sounds/.*wav" || true)
           echo "Bundled sound effects: $SOUNDS"
-          if [ "$SOUNDS" -ne 9 ]; then
-            echo "ERROR: Expected 9 sound effects in the IPA, found $SOUNDS."
+          if [ "$SOUNDS" -ne 10 ]; then
+            echo "ERROR: Expected 10 sound effects in the IPA, found $SOUNDS."
             exit 1
           fi
 

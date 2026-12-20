@@ -25,12 +25,20 @@ enum OvertakeScene {
         return c * c * (3 - 2 * c)
     }
 
+    /// The driver signals left for this long before pulling out (and the safety model accounts for it).
+    static let signalLead = 0.5
+    /// Whole manoeuvre: signal, pull out, pass, pull back in.
+    static var manoeuvreDuration: Double { signalLead + pathDuration }
+
     /// Smooth overtaking manoeuvre (no sharp corners): forward distance and lateral position at time t
-    /// after the tap. The car leaves its lane during 0...0.7 s and returns during 1.15...1.9 s.
+    /// after the tap. 0...0.5 s: indicator on, still following. Then the car leaves its lane in 0.7 s,
+    /// passes, and returns during the last 0.75 s.
     static func learnerPose(at t: Double) -> (dx: Float, z: Float) {
-        let dx = followSpeed * Float(t) + manoeuvreExtra * smoothstep(t / pathDuration)
-        let out = smoothstep(t / 0.7)
-        let back = smoothstep((t - 1.15) / (pathDuration - 1.15))
+        guard t > signalLead else { return (followSpeed * Float(max(t, 0)), lane) }
+        let m = t - signalLead
+        let dx = followSpeed * Float(t) + manoeuvreExtra * smoothstep(m / pathDuration)
+        let out = smoothstep(m / 0.7)
+        let back = smoothstep((m - 1.15) / (pathDuration - 1.15))
         return (dx, lane - 2 * lane * (out - back))
     }
 
@@ -55,7 +63,7 @@ enum OvertakeScene {
     private static func isSafeExactly(at tap: Double) -> Bool {
         let x0 = learnerStartX + followSpeed * Float(tap)
         var t = 0.0
-        while t <= pathDuration + 1e-9 {
+        while t <= manoeuvreDuration + 1e-9 {
             let (dx, z) = learnerPose(at: t)
             let learnerX = x0 + dx
             if z < 0.02 * k {   // learner is in (or entering) the oncoming lane
@@ -73,7 +81,7 @@ enum OvertakeScene {
 
     /// Safe only if the manoeuvre also works a little earlier and later: human and animation timing slack.
     static func isSafe(at tap: Double) -> Bool {
-        tap >= 0 && tap < cycleLength - pathDuration
+        tap >= 0 && tap < cycleLength - manoeuvreDuration
             && isSafeExactly(at: tap - 0.25) && isSafeExactly(at: tap) && isSafeExactly(at: tap + 0.25)
     }
 
@@ -219,28 +227,67 @@ enum OvertakeScene {
         if car.spawn > 0 { SoundManager.shared.play("engine_drive", volume: 0.35) }
     }
 
-    /// Plays the overtaking manoeuvre from the learner's current (analytic) position, sampled every 0.1 s
-    /// from `learnerPose`, so the car accelerates, swings out, passes and swings back in smoothly.
+    /// Plays the overtaking manoeuvre frame by frame (no chained animations, so no jerks): the position
+    /// and heading come straight from `learnerPose`, the left indicator blinks while pulling out and the
+    /// right one while pulling back in, then the car drives on and slows down before the tunnel.
     @MainActor
     static func overtake(in root: Entity, tapTime: Double) async {
+        guard let car = root.findRecursively(named: "Vehicle_Overtake") else { return }
+        car.stopAllAnimations()
+        let left = car.findRecursively(named: "Blinker")
+        let right = car.findRecursively(named: "BlinkerRight")
         let x0 = learnerStartX + followSpeed * Float(tapTime)
-        place(root, "Vehicle_Overtake", x: x0, z: lane, heading: [1, 0], visible: true)
-        let step = 0.1
+        let y = IntersectionScene.groundY + 0.0012
         let started = Date()
-        var t = 0.0
-        while t < pathDuration - 1e-9 {
-            let next = min(t + step, pathDuration)
-            let from = learnerPose(at: t)
-            let to = learnerPose(at: next)
-            let heading = SIMD2<Float>(max(to.dx - from.dx, 0.0001), to.z - from.z)
-            glide(root, "Vehicle_Overtake", to: x0 + to.dx, z: to.z, heading: heading,
-                  duration: next - t, timing: .linear)
-            t = next
-            let wait = started.addingTimeInterval(t).timeIntervalSinceNow
-            if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
-            if Task.isCancelled { return }
+        var lastBlink = false
+
+        func pose(_ t: Double) -> SIMD3<Float> {
+            let p = learnerPose(at: t)
+            return SIMD3<Float>(x0 + p.dx, y, p.z)
         }
-        glide(root, "Vehicle_Overtake", to: roadEnd - 0.16, z: lane, heading: [1, 0], duration: 3.2, timing: .easeOut)
+
+        // 1. Manoeuvre.
+        while true {
+            let t = Date().timeIntervalSince(started)
+            if Task.isCancelled { return }
+            let clamped = min(t, manoeuvreDuration)
+            let here = pose(clamped)
+            let ahead = pose(clamped + 0.03)
+            var heading = SIMD2<Float>(ahead.x - here.x, ahead.z - here.z)
+            if simd_length(heading) < 1e-5 { heading = [1, 0] }
+            car.position = here
+            car.orientation = IntersectionScene.orientation(heading: simd_normalize(heading))
+
+            let on = Int(t * 2.8) % 2 == 0
+            let m = t - signalLead
+            left?.isEnabled = on && m < 0.75
+            right?.isEnabled = on && m > 1.0 && t < manoeuvreDuration + 0.4
+            if on != lastBlink && (left?.isEnabled == true || right?.isEnabled == true) {
+                SoundManager.shared.play("tick", volume: 0.4)
+            }
+            lastBlink = on
+            if t >= manoeuvreDuration + 0.4 { break }
+            try? await Task.sleep(nanoseconds: 16_000_000)
+        }
+        left?.isEnabled = false
+        right?.isEnabled = false
+
+        // 2. Drive on, gently slowing down before the tunnel.
+        var x = car.position.x
+        var speed = followSpeed * 1.25
+        let stopX = roadEnd - 0.2
+        var last = Date()
+        while x < stopX - 0.001 && !Task.isCancelled {
+            let now = Date()
+            let dt = Float(now.timeIntervalSince(last))
+            last = now
+            let remaining = stopX - x
+            speed = min(speed, max(remaining * 0.9, 0.004))
+            x += speed * dt
+            car.position = [x, y, lane]
+            car.orientation = IntersectionScene.orientation(heading: [1, 0])
+            try? await Task.sleep(nanoseconds: 16_000_000)
+        }
     }
 }
 

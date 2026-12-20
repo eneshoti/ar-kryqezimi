@@ -180,6 +180,19 @@ enum IntersectionScene {
         teeth.orientation = simd_quatf(angle: .pi / 2, axis: [0, 1, 0])   // row along Z, apexes toward +X (east)
         pivot.addChild(teeth)
 
+        // Give-way lesson: triangle and shark teeth on the west approach instead of STOP.
+        let giveWayWest = RoadSigns.makeGiveWay()
+        giveWayWest.name = "GiveWaySignWest"
+        giveWayWest.position = [-0.235, 0.014, 0.185]
+        giveWayWest.orientation = orientation(heading: [-1, 0])
+        pivot.addChild(giveWayWest)
+
+        let teethWest = RoadSigns.makeSharkTeeth(width: 0.13)
+        teethWest.name = "GiveWayMarkingWest"
+        teethWest.position = [-stopLineDistance - 0.004, 0.0072, laneOffset]
+        teethWest.orientation = simd_quatf(angle: -.pi / 2, axis: [0, 1, 0])   // apexes toward -X (west)
+        pivot.addChild(teethWest)
+
         let stopText = RoadSigns.makeRoadText("STOP")
         stopText.name = "StopMarking"
         stopText.position = [-0.455, 0.0073, laneOffset]   // behind the waiting car, so it stays visible
@@ -486,6 +499,30 @@ enum IntersectionScene {
             blinker.addChild(lamp)
         }
         vehicle.addChild(blinker)
+
+        let blinkerRight = Entity()
+        blinkerRight.name = "BlinkerRight"
+        blinkerRight.isEnabled = false
+        for z: Float in [-length / 2 + 0.012, length / 2 - 0.012] {
+            let lamp = ModelEntity(mesh: .generateSphere(radius: 0.0075),
+                                   materials: [UnlitMaterial(color: UIColor(red: 1.0, green: 0.62, blue: 0.05, alpha: 1))])
+            lamp.position = [halfWidth + 0.002, 0.032, z]
+            blinkerRight.addChild(lamp)
+        }
+        vehicle.addChild(blinkerRight)
+
+        // Blue flashing lights on the roof (emergency-vehicle lesson); two halves alternate.
+        let siren = Entity()
+        siren.name = "Siren"
+        siren.isEnabled = false
+        for (index, side) in [Float(-1), Float(1)].enumerated() {
+            let lamp = ModelEntity(mesh: .generateBox(size: [0.016, 0.008, 0.012], cornerRadius: 0.002),
+                                   materials: [UnlitMaterial(color: UIColor(red: 0.10, green: 0.35, blue: 1.0, alpha: 1))])
+            lamp.name = index == 0 ? "SirenA" : "SirenB"
+            lamp.position = [side * 0.011, 0.066, -length * 0.12]
+            siren.addChild(lamp)
+        }
+        vehicle.addChild(siren)
 
         if tappable {
             // Selection frame shown while the learner may tap this vehicle.

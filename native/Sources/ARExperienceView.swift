@@ -150,6 +150,7 @@ struct ARExperienceView: UIViewRepresentable {
         private var ringModes: [String: RingMode] = [:]
         private var badges: [String: Entity] = [:]
         private var blinkers: [Entity] = []
+        private var sirenLamps: [(Entity, Entity)] = []
         private var lessonTasks: [Task<Void, Never>] = []
         private let overtake = OvertakeDirector()
         private let driver = DriverViewController()
@@ -516,6 +517,12 @@ struct ARExperienceView: UIViewRepresentable {
                 rings[participant.name] = ring
                 setRing(participant.name, .idle)
             }
+            sirenLamps.removeAll()
+            if scenario == .emergency,
+               let siren = root.findRecursively(named: ARScenario.mapped("Vehicle_West"))?.findRecursively(named: "Siren"),
+               let lampA = siren.findRecursively(named: "SirenA"), let lampB = siren.findRecursively(named: "SirenB") {
+                sirenLamps = [(lampA, lampB)]
+            }
             if let name = scenario.blinkingVehicle,
                let blinker = root.findRecursively(named: name)?.findRecursively(named: "Blinker") {
                 blinkers = [blinker]
@@ -582,6 +589,12 @@ struct ARExperienceView: UIViewRepresentable {
                 case .hint: ring.scale = SIMD3<Float>(hintPulse, 1, hintPulse)
                 default: break
                 }
+            }
+
+            let sirenOn = Int(elapsed * 6) % 2 == 0
+            for (lampA, lampB) in sirenLamps {
+                lampA.isEnabled = sirenOn
+                lampB.isEnabled = !sirenOn
             }
 
             if !blinkers.isEmpty {
@@ -664,6 +677,9 @@ struct ARExperienceView: UIViewRepresentable {
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                 SoundManager.shared.play("tap_ok")
                 if name.hasPrefix("Vehicle_") { SpatialSound.play("engine_drive", on: root.findRecursively(named: name), gain: -4) }
+                if scenario == .emergency && name == ARScenario.mapped("Vehicle_West") {
+                    SpatialSound.play("siren", on: root.findRecursively(named: name))
+                }
                 root.findRecursively(named: "Route_\(name)")?.isEnabled = false
                 setRing(name, .accepted)
                 if let why = scenario.participants.first(where: { $0.name == name })?.why {

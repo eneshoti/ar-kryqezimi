@@ -11,6 +11,8 @@ enum ARScenario: String, CaseIterable, Identifiable {
     case pedestrians = "Këmbësorët"
     case trafficLights = "Semafori"
     case overtaking = "Parakalimi"
+    case giveWay = "Jep përparësi"
+    case emergency = "Automjeti urgjent"
 
     var id: String { rawValue }
 
@@ -92,6 +94,14 @@ enum ARScenario: String, CaseIterable, Identifiable {
                     "Vehicle_East": "Priti në të kuqe. Tani ka jeshile dhe kalon."]
         case .overtaking:
             return ["Vehicle_Overtake": "Korsia përballë mbeti e lirë për gjithë manovrën."]
+        case .giveWay:
+            return ["Vehicle_South": "Është në rrugën kryesore (shenja e verdhë). Kalon i pari.",
+                    "Vehicle_North": "Është në rrugën kryesore (shenja e verdhë). Kalon i pari.",
+                    "Vehicle_West": "\"Jep përparësi\": nuk detyrohet të ndalet nëse rruga është e lirë, por pret automjetet e rrugës kryesore."]
+        case .emergency:
+            return ["Vehicle_West": "Ka sirenë dhe drita blu të ndezura: të gjithë i lënë rrugë, pavarësisht shenjave dhe të djathtës.",
+                    "Vehicle_East": "Pas automjetit urgjent vlen rregulli i së djathtës: në të djathtë të tij nuk ka askënd.",
+                    "Vehicle_South": "Priti automjetin urgjent dhe atë që vinte nga e djathta e tij."]
         }
     }
 
@@ -134,6 +144,21 @@ enum ARScenario: String, CaseIterable, Identifiable {
             return [
                 Participant(name: "Vehicle_Overtake", rank: 0, reason: "", clearDelay: 2.0)
             ]
+        case .giveWay:
+            return [
+                Participant(name: "Vehicle_South", rank: 0, reason: "", clearDelay: car),
+                Participant(name: "Vehicle_North", rank: 0, reason: "", clearDelay: car),
+                Participant(name: "Vehicle_West", rank: 1,
+                            reason: "Ka shenjën \"Jep përparësi\". I lë të kalojnë automjetet në rrugën kryesore.", clearDelay: car)
+            ]
+        case .emergency:
+            return [
+                Participant(name: "Vehicle_West", rank: 0, reason: "", clearDelay: car + 0.4),
+                Participant(name: "Vehicle_East", rank: 1,
+                            reason: "Automjeti me sirenë dhe drita blu kalon i pari, edhe pse vjen nga e majta.", clearDelay: car),
+                Participant(name: "Vehicle_South", rank: 2,
+                            reason: "Kalon pasi të kalojë automjeti urgjent dhe ai që vjen nga e djathta jote.", clearDelay: car)
+            ]
         case .trafficLights:
             return [
                 Participant(name: "Vehicle_North", rank: 0, reason: "", clearDelay: car),
@@ -154,6 +179,8 @@ enum ARScenario: String, CaseIterable, Identifiable {
         case .pedestrians: return "Prek këmbësorët dhe automjetet sipas radhës së kalimit."
         case .trafficLights: return "Shiko semaforët. Prek automjetet sipas radhës së kalimit."
         case .overtaking: return "Prek makinën tënde (me kornizë) në momentin kur parakalimi është i sigurt. Vlerëso vetë trafikun përballë."
+        case .giveWay: return "Njëri automjet ka shenjën trekëndësh \"Jep përparësi\". Prek automjetet sipas radhës së kalimit."
+        case .emergency: return "Një automjet ka sirenë dhe drita blu. Prek automjetet sipas radhës së kalimit."
         }
     }
 
@@ -166,6 +193,8 @@ enum ARScenario: String, CaseIterable, Identifiable {
         case .pedestrians: return "Rregulli: këmbësori në vendkalim kalon i pari."
         case .trafficLights: return "Rregulli: jeshile kalo, e kuqe ndalo para vijës."
         case .overtaking: return "Rregulli: parakalo vetëm kur korsia përballë mbetet e lirë për gjithë manovrën."
+        case .giveWay: return "Rregulli: te trekëndëshi lëri përparësi rrugës kryesore; ndal vetëm nëse duhet."
+        case .emergency: return "Rregulli: automjeti me sirenë dhe drita blu kalon i pari; pastaj vlejnë rregullat e zakonshme."
         }
     }
 
@@ -177,6 +206,8 @@ enum ARScenario: String, CaseIterable, Identifiable {
         case .pedestrians: return "Vendkalimi: këmbësorët kalojnë i pari."
         case .trafficLights: return "Semafori: kuq ndalo, jeshil vazhdo."
         case .overtaking: return "Rrugë me dy kahje: parakalo vetëm kur korsia përballë është e lirë."
+        case .giveWay: return "Jep përparësi: lëri rrugë automjeteve në rrugën kryesore."
+        case .emergency: return "Automjeti urgjent: sirena dhe drita blu kanë përparësi."
         }
     }
 
@@ -192,6 +223,10 @@ enum ARScenario: String, CaseIterable, Identifiable {
             return "Këmbësorët që kalojnë në vendkalim kanë përparësi. Ndalo para vendkalimit dhe prit derisa të kalojnë plotësisht."
         case .trafficLights:
             return "Drita jeshile të lejon të kalosh, e kuqja të ndalon para vijës. Kur një drejtim ka jeshile, drejtimi tjetër ka të kuqe."
+        case .giveWay:
+            return "Shenja trekëndësh \"Jep përparësi\" të detyron t'u lësh rrugë automjeteve në rrugën kryesore. Ndryshe nga STOP, nuk detyrohesh të ndalesh plotësisht nëse shikimi është i lirë dhe nuk vjen askush."
+        case .emergency:
+            return "Automjetet e policisë, ambulancës dhe zjarrfikësve, me sirenë dhe drita blu të ndezura njëkohësisht, kanë përparësi para të gjithëve. Lëri rrugë, pastaj vazhdo sipas rregullave të zakonshme të kryqëzimit."
         case .overtaking:
             return "Parakalo vetëm kur shikimi përpara është i lirë dhe korsia përballë mbetet e lirë gjatë gjithë manovrës, përfshirë kthimin në korsinë tënde. Vija e ndërprerë e lejon parakalimin, por përgjegjësia është e jotja. Kontrollo gjithmonë shenjat dhe ligjin lokal."
         }
@@ -203,6 +238,7 @@ enum ARScenario: String, CaseIterable, Identifiable {
         case .pedestrians: return 5.6
         case .leftTurn: return 5.0
         case .overtaking: return 5.0
+        case .emergency: return 4.2
         default: return 3.8
         }
     }
@@ -259,7 +295,14 @@ enum ARScenario: String, CaseIterable, Identifiable {
         for marking in ["GiveWaySign", "GiveWayMarking", "StopMarking"] {
             root.findRecursively(named: marking)?.isEnabled = (self == .stop)
         }
-        root.allDescendants().filter { $0.name == "PrioritySign" }.forEach { $0.isEnabled = (self == .stop) }
+        root.allDescendants().filter { $0.name == "PrioritySign" }.forEach { $0.isEnabled = (self == .stop || self == .giveWay) }
+        for marking in ["GiveWaySignWest", "GiveWayMarkingWest"] {
+            root.findRecursively(named: marking)?.isEnabled = (self == .giveWay)
+        }
+        for spec in IntersectionScene.vehicleSpecs {
+            root.findRecursively(named: spec.name)?.findRecursively(named: "Siren")?.isEnabled =
+                (self == .emergency && spec.name == ARScenario.mapped("Vehicle_West"))
+        }
 
         // Signals exist only in the traffic-light lesson: north/south green, east/west red.
         for id in ["N", "S", "W", "E"] {

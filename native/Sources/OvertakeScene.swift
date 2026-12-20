@@ -91,7 +91,7 @@ enum OvertakeScene {
         IntersectionScene.addBox(to: root, name: "BasePlate", size: [1.82, 0.010, 0.62], position: [0, -0.005, 0],
                                  color: basePlate, roughness: 0.8)
         IntersectionScene.addBox(to: root, name: "Verge", size: [1.80, 0.008, 0.60], position: [0, 0.004, 0],
-                                 color: grass, roughness: 0.95)
+                                 color: hill, roughness: 0.95)
         IntersectionScene.addBox(to: root, name: "Asphalt", size: [1.80, 0.0066, 0.17], position: [0, 0.0033 + 0.0012, 0],
                                  color: asphalt, roughness: 0.95)
 
@@ -109,13 +109,13 @@ enum OvertakeScene {
         }
 
         // A tunnel at each end of the road: cars drive into the hill and out of it, so nothing pops into view.
-        let grass = UIColor(red: 0.20, green: 0.42, blue: 0.20, alpha: 1)
+        let hill = UIColor(red: 0.20, green: 0.42, blue: 0.20, alpha: 1)
         let stone = UIColor(red: 0.58, green: 0.56, blue: 0.52, alpha: 1)
         for side: Float in [-1, 1] {
             IntersectionScene.addBox(to: root, name: "TunnelHill", size: [0.24, 0.075, 0.60],
-                                     position: [side * 0.79, 0.0455, 0], color: grass, roughness: 0.95)
+                                     position: [side * 0.79, 0.0455, 0], color: hill, roughness: 0.95)
             IntersectionScene.addBox(to: root, name: "TunnelHill", size: [0.16, 0.035, 0.46],
-                                     position: [side * 0.81, 0.1005, 0], color: grass, roughness: 0.95)
+                                     position: [side * 0.81, 0.1005, 0], color: hill, roughness: 0.95)
             let face = side * (0.79 - 0.12 - 0.002)
             IntersectionScene.addBox(to: root, name: "TunnelMouth", size: [0.004, 0.062, 0.17],
                                      position: [face, 0.039, 0], color: UIColor(white: 0.04, alpha: 1))

@@ -184,6 +184,50 @@ enum ARScenario: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Short phrase that is easy to remember (shown in the lesson, on the result and on the home card).
+    var memory: String {
+        switch self {
+        case .priority: return "Djathtas i lirë? Kalo. Ke dikë djathtas? Prit."
+        case .leftTurn: return "Majtas = prit atë që vjen përballë."
+        case .stop: return "STOP = rrotat ndalen plotësisht."
+        case .pedestrians: return "Vija e bardhë = këmbësori i pari."
+        case .trafficLights: return "Shiko dritën tënde: e kuqe ndal, jeshile ec."
+        case .overtaking: return "Parakalo vetëm kur e sheh të lirë deri në fund."
+        case .giveWay: return "Trekëndëshi poshtë = jep rrugë; ndal vetëm po duhet."
+        case .emergency: return "Sirenë + blu = të gjithë i lënë rrugë."
+        }
+    }
+
+    /// One retrieval question after the lesson (recalling a rule makes it stick much better than re-reading it).
+    var recall: (question: String, options: [String], correct: Int) {
+        switch self {
+        case .priority:
+            return ("Në kryqëzim pa shenja, kush kalon i pari?",
+                    ["Ai që nuk ka askënd në të djathtë", "Automjeti më i madh", "Ai që arriti i pari"], 0)
+        case .leftTurn:
+            return ("Kthehesh majtas dhe përballë vjen një makinë drejt. Çfarë bën?",
+                    ["Kaloj i pari se sinjalizova", "E lë të kalojë, pastaj kthehem", "Kalojmë njëkohësisht"], 1)
+        case .stop:
+            return ("Te shenja STOP rruga është plotësisht e lirë. A duhet të ndalesh?",
+                    ["Jo, mjafton të ngadalësoj", "Po, ndalem plotësisht te vija", "Vetëm natën"], 1)
+        case .pedestrians:
+            return ("Një këmbësor ka hyrë në vendkalim. Çfarë bën?",
+                    ["I bie borisë dhe kaloj", "Kaloj nëse ka hapësirë", "Ndalem para vendkalimit derisa të kalojë"], 2)
+        case .trafficLights:
+            return ("Drita jote është e kuqe, kryqëzimi duket bosh. Çfarë bën?",
+                    ["Pres jeshilen", "Kaloj ngadalë", "Kaloj nëse nuk ka polici"], 0)
+        case .overtaking:
+            return ("Kur lejohet parakalimi?",
+                    ["Kur makina para shkon ngadalë", "Kur korsia përballë mbetet e lirë për gjithë manovrën", "Kur i bie borisë"], 1)
+        case .giveWay:
+            return ("Cili është ndryshimi mes \"Jep përparësi\" dhe STOP?",
+                    ["Asnjë ndryshim", "Te trekëndëshi nuk detyrohesh të ndalesh nëse rruga është e lirë", "Te trekëndëshi ke gjithmonë përparësi"], 1)
+        case .emergency:
+            return ("Vjen një ambulancë me sirenë dhe drita blu nga e majta jote. Kush kalon?",
+                    ["Unë, se e kam nga e djathta", "Ambulanca, para të gjithëve", "Kush arrin i pari"], 1)
+        }
+    }
+
     /// One-line rule shown permanently in the lesson panel.
     var rule: String {
         switch self {

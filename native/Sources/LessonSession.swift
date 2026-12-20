@@ -59,8 +59,13 @@ final class LessonSession: ObservableObject {
 
     static let ordinals = ["I pari", "I dyti", "I treti", "I katërti", "I pesti"]
 
+    /// True when the explanation was opened before answering ("Shiko si bëhet"): afterwards the learner
+    /// practises a NEW variant of the same rule (worked example first, then own attempt).
+    private(set) var explainBeforeAnswer = false
+
     func startExplanation() {
-        guard phase == .finished, scenario != .overtaking else { return }
+        guard scenario != .overtaking, phase == .finished || phase == .answering else { return }
+        explainBeforeAnswer = phase == .answering
         explainStep = 0
     }
 
@@ -75,6 +80,12 @@ final class LessonSession: ObservableObject {
     }
 
     func endExplanation() {
+        if explainBeforeAnswer {
+            explainBeforeAnswer = false
+            resetProgress()       // a fresh, different situation to try alone
+            message = "Tani provo vetë. Situata është e re: " + scenario.prompt
+            return
+        }
         explainStep = nil
         restartToken = UUID()   // put the scene back to a clean state
         phase = .finished
@@ -217,7 +228,7 @@ final class LessonSession: ObservableObject {
     // MARK: - Taps
 
     func handleTap(_ name: String, now: Date = Date()) -> TapOutcome {
-        guard phase == .answering,
+        guard phase == .answering, explainStep == nil,
               let tapped = scenario.participants.first(where: { $0.name == name }),
               !accepted.contains(name) else { return .ignored }
 

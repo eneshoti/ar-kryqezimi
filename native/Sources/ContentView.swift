@@ -16,6 +16,8 @@ struct ContentView: View {
     @AppStorage("arKryqezimi.completedScenarioIDs") private var completedIDs = ""
     @AppStorage("arKryqezimi.totalCorrectAnswers") private var totalCorrectAnswers = 0
     @AppStorage("soundMuted") private var soundMuted = false
+    /// "index:stars:day" per lesson, for the "Mëso sot" recommendation (weakest and longest-unseen first).
+    @AppStorage("arKryqezimi.lessonMemory") private var lessonMemory = ""
 
     private let ink = Color(red: 0.055, green: 0.09, blue: 0.15)
     private let accent = Color(red: 0.23, green: 0.82, blue: 0.66)
@@ -180,6 +182,29 @@ struct ContentView: View {
                 .frame(height: 220)
                 .clipShape(RoundedRectangle(cornerRadius: 24))
                 .overlay(RoundedRectangle(cornerRadius: 24).stroke(.white.opacity(0.09), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                lesson.select(recommendedLesson)
+                isARActive = true
+            } label: {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("MËSO SOT").font(.system(size: 9, weight: .black)).tracking(1.5).foregroundStyle(accent)
+                        Spacer()
+                        Text(recommendedLesson.rawValue).font(.system(size: 11, weight: .bold)).foregroundStyle(.white.opacity(0.7))
+                    }
+                    Label(recommendedLesson.memory, systemImage: "brain.head.profile")
+                        .font(.system(size: 15, weight: .bold, design: .rounded))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("Zgjedhur për ty: mësimi që s'e ke bërë ende, ose ai ku gabove më shumë.")
+                        .font(.system(size: 11)).foregroundStyle(.white.opacity(0.55))
+                }
+                .padding(15)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 18))
+                .overlay(RoundedRectangle(cornerRadius: 18).stroke(accent.opacity(0.25), lineWidth: 1))
             }
             .buttonStyle(.plain)
 
@@ -465,7 +490,44 @@ struct ContentView: View {
         Set(completedIDs.split(separator: ",").compactMap { Int($0) })
     }
 
+    private struct LessonRecord { var stars: Int; var day: Int }
+
+    private var lessonRecords: [Int: LessonRecord] {
+        var out: [Int: LessonRecord] = [:]
+        for item in lessonMemory.split(separator: ",") {
+            let parts = item.split(separator: ":").compactMap { Int($0) }
+            if parts.count == 3 { out[parts[0]] = LessonRecord(stars: parts[1], day: parts[2]) }
+        }
+        return out
+    }
+
+    private static var today: Int { Int(Date().timeIntervalSince1970 / 86_400) }
+
+    /// Spaced repetition in its simplest form: never-done lessons first, then the weakest result,
+    /// then the one not practised for the longest time.
+    private var recommendedLesson: ARScenario {
+        let records = lessonRecords
+        let all = ARScenario.allCases
+        if let fresh = all.indices.first(where: { records[$0] == nil }) { return all[fresh] }
+        let ranked = all.indices.sorted { a, b in
+            let ra = records[a]!, rb = records[b]!
+            let scoreA = ra.stars * 3 - (ContentView.today - ra.day)
+            let scoreB = rb.stars * 3 - (ContentView.today - rb.day)
+            return scoreA < scoreB
+        }
+        return all[ranked.first ?? 0]
+    }
+
+    private func rememberResult(_ scenario: ARScenario, stars: Int) {
+        guard let index = ARScenario.allCases.firstIndex(of: scenario) else { return }
+        var records = lessonRecords
+        // Keep the latest result (not the best): a lesson done badly today should come back soon.
+        records[index] = LessonRecord(stars: stars, day: ContentView.today)
+        lessonMemory = records.sorted { $0.key < $1.key }.map { "\($0.key):\($0.value.stars):\($0.value.day)" }.joined(separator: ",")
+    }
+
     private func recordLessonResult(_ scenario: ARScenario, stars: Int) {
+        rememberResult(scenario, stars: stars)
         guard let index = ARScenario.allCases.firstIndex(of: scenario) else { return }
         let completed = completedScenarioIndexes
         guard !completed.contains(index) else { return }
@@ -518,7 +580,6 @@ struct ContentView: View {
             VStack(spacing: 10) {
                 arTopBar
                 if showAdjust && isPlaced { arAdjustCard }
-                if isPlaced { arToolRail }
                 Spacer()
                 if lesson.phase == .scanning { arScanCoach }
                 if lesson.handGestures && isPlaced && lesson.phase != .scanning { handGestureHint }
@@ -581,20 +642,6 @@ struct ContentView: View {
                 .accessibilityLabel("Zgjidh mësimin")
                 Spacer()
                 if isPlaced {
-                    Image(systemName: lesson.environment.symbol)
-                        .font(.system(size: 14, weight: .bold))
-                        .frame(width: 42, height: 42)
-                        .background(.ultraThinMaterial, in: Circle())
-                        .accessibilityLabel("Mjedisi: \(lesson.environment.label)")
-                }
-                Button { soundMuted.toggle() } label: {
-                    Image(systemName: soundMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                        .font(.system(size: 14, weight: .bold))
-                        .frame(width: 42, height: 42)
-                        .background(.ultraThinMaterial, in: Circle())
-                }
-                .accessibilityLabel(soundMuted ? "Ndiz tingullin" : "Fik tingullin")
-                if isPlaced {
                     Button { withAnimation(.easeOut(duration: 0.2)) { showAdjust.toggle() } } label: {
                         Image(systemName: "arrow.up.and.down.and.arrow.left.and.right")
                             .font(.system(size: 14, weight: .bold))
@@ -603,15 +650,30 @@ struct ContentView: View {
                             .background(showAdjust ? AnyShapeStyle(accent) : AnyShapeStyle(Material.ultraThinMaterial), in: Circle())
                     }
                     .accessibilityLabel("Rregullo pozicionin")
-                    .onAppear { CrashTrail.mark("UI: butoni Rregullo") }
                 }
-                Button { replaceScene() } label: {
-                    Image(systemName: "arrow.triangle.2.circlepath.camera")
-                        .font(.system(size: 15, weight: .bold))
+                // Everything else lives in one menu, so the screen stays calm while learning.
+                Menu {
+                    if isPlaced {
+                        Button { lesson.toggleStreetLevel() } label: {
+                            Label(lesson.streetLevel ? "Dil nga kryqëzimi" : "Hyr në kryqëzim", systemImage: "figure.walk")
+                        }
+                        Button { lesson.handGestures.toggle() } label: {
+                            Label(lesson.handGestures ? "Fik gjestet me dorë" : "Gjestet me dorë", systemImage: "hand.raised.fill")
+                        }
+                    }
+                    Button { soundMuted.toggle() } label: {
+                        Label(soundMuted ? "Ndiz tingullin" : "Fik tingullin", systemImage: soundMuted ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                    }
+                    Button { replaceScene() } label: {
+                        Label("Vendose kryqëzimin sërish", systemImage: "arrow.triangle.2.circlepath.camera")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 16, weight: .bold))
                         .frame(width: 42, height: 42)
                         .background(.ultraThinMaterial, in: Circle())
                 }
-                .accessibilityLabel("Vendos kryqëzimin sërish")
+                .accessibilityLabel("Më shumë")
             }
             if !isPlaced {
             HStack(spacing: 7) {
@@ -703,6 +765,9 @@ struct ContentView: View {
     @ViewBuilder
     private var arPanel: some View {
         VStack(alignment: .leading, spacing: 12) {
+            if lesson.explainStep != nil {
+                arExplainPanel
+            } else {
             switch lesson.phase {
             case .scanning:
                 Text("Zgjidh mësimin lart (menuja), pastaj prek tavolinën për ta vendosur kryqëzimin.")
@@ -711,13 +776,12 @@ struct ContentView: View {
             case .answering:
                 arAnsweringPanel
             case .finished:
-                if lesson.explainStep != nil {
-                    arExplainPanel
-                } else if lesson.isExam && lesson.examFinished {
+                if lesson.isExam && lesson.examFinished {
                     arExamSummary
                 } else {
                     arResultPanel
                 }
+            }
             }
         }
         .padding(16)
@@ -747,8 +811,8 @@ struct ContentView: View {
                 .font(.system(size: 14, weight: .semibold))
                 .fixedSize(horizontal: false, vertical: true)
             if !lesson.isExam {
-                Text(lesson.scenario.rule)
-                    .font(.system(size: 11, weight: .semibold))
+                Label(lesson.scenario.memory, systemImage: "brain.head.profile")
+                    .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(accent)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -779,8 +843,19 @@ struct ContentView: View {
 
             HStack(spacing: 10) {
                 if !lesson.isExam {
-                    arSecondaryButton("Ndihmë", icon: "lightbulb.fill") { lesson.requestHint() }
-                    arSecondaryButton("Nga e para", icon: "arrow.counterclockwise") { lesson.restart() }
+                    if lesson.scenario != .overtaking && lesson.accepted.isEmpty {
+                        arSecondaryButton("Shiko si", icon: "play.fill") { lesson.startExplanation() }
+                    } else {
+                        arSecondaryButton("Ndihmë", icon: "lightbulb.fill") { lesson.requestHint() }
+                    }
+                    Button { lesson.restart() } label: {
+                        Image(systemName: "arrow.counterclockwise")
+                            .font(.system(size: 13, weight: .bold))
+                            .frame(width: 38, height: 38)
+                            .background(Color.white.opacity(0.12), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Nga e para")
                 }
                 arSecondaryButton(lesson.driverView == nil ? "Shoferi" : "Mbyll", icon: "steeringwheel") {
                     lesson.cycleDriverView()
@@ -804,14 +879,21 @@ struct ContentView: View {
                 Text(lesson.stars == 3 ? "Perfekt!" : (lesson.stars == 2 ? "Mirë!" : (lesson.stars == 1 ? "Provo për më shumë yje" : "Gabim")))
                     .font(.system(size: 14, weight: .bold, design: .rounded))
             }
-            Text("Pse kështu?")
-                .font(.system(size: 10, weight: .black))
-                .tracking(1.2)
+            Label(lesson.scenario.memory, systemImage: "brain.head.profile")
+                .font(.system(size: 13, weight: .heavy))
                 .foregroundStyle(accent)
-            Text(lesson.scenario.explanation)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.white.opacity(0.85))
                 .fixedSize(horizontal: false, vertical: true)
+            if !lesson.isExam { recallQuestion }
+            if lesson.isExam || recallChoice != nil {
+                Text("Pse kështu?")
+                    .font(.system(size: 10, weight: .black))
+                    .tracking(1.2)
+                    .foregroundStyle(accent)
+                Text(lesson.scenario.explanation)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.85))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             HStack(spacing: 10) {
                 if lesson.scenario != .overtaking {
                     arSecondaryButton("Shpjegimi në AR", icon: "play.rectangle.fill") { lesson.startExplanation() }
@@ -832,6 +914,40 @@ struct ContentView: View {
                 Spacer()
             }
         }
+    }
+
+    @State private var recallChoice: Int?
+
+    /// One quick question right after the lesson: recalling the rule makes it stick.
+    private var recallQuestion: some View {
+        let recall = lesson.scenario.recall
+        return VStack(alignment: .leading, spacing: 6) {
+            Text("PYETJE KUJTESE").font(.system(size: 9, weight: .black)).tracking(1.3).foregroundStyle(.white.opacity(0.6))
+            Text(recall.question).font(.system(size: 12, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
+            ForEach(Array(recall.options.enumerated()), id: \.offset) { index, option in
+                Button {
+                    if recallChoice == nil {
+                        recallChoice = index
+                        UINotificationFeedbackGenerator().notificationOccurred(index == recall.correct ? .success : .error)
+                    }
+                } label: {
+                    HStack {
+                        Text(option).font(.system(size: 12, weight: .medium)).multilineTextAlignment(.leading)
+                        Spacer()
+                        if recallChoice != nil && index == recall.correct {
+                            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                        } else if recallChoice == index {
+                            Image(systemName: "xmark.circle.fill").foregroundStyle(.orange)
+                        }
+                    }
+                    .padding(.horizontal, 10).padding(.vertical, 8)
+                    .background(Color.white.opacity(recallChoice == index ? 0.18 : 0.08), in: RoundedRectangle(cornerRadius: 10))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .onChange(of: lesson.restartToken) { _, _ in recallChoice = nil }
+        .onChange(of: lesson.scenario) { _, _ in recallChoice = nil }
     }
 
     /// Controls for the step-by-step explanation shown in AR.

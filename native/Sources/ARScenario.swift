@@ -84,7 +84,7 @@ enum ARScenario: String, CaseIterable, Identifiable {
         case .stop: return "Njëri automjet ka shenjën STOP. Prek automjetet sipas radhës së kalimit."
         case .pedestrians: return "Prek këmbësorët dhe automjetet sipas radhës së kalimit."
         case .trafficLights: return "Shiko semaforët. Prek automjetet sipas radhës së kalimit."
-        case .overtaking: return "Prek makinën tënde (të gjelbër) kur sinjali mbi të tregon KALO."
+        case .overtaking: return "Prek makinën tënde (me kornizë) kur tabela mbi të tregon KALO."
         }
     }
 
@@ -96,7 +96,7 @@ enum ARScenario: String, CaseIterable, Identifiable {
         case .stop: return "Rregulli: te STOP ndal plotësisht dhe lër rrugën kryesore."
         case .pedestrians: return "Rregulli: këmbësori në vendkalim kalon i pari."
         case .trafficLights: return "Rregulli: jeshile kalo, e kuqe ndalo para vijës."
-        case .overtaking: return "Rregulli: parakalo kur sinjali shfaq KALO dhe korsia përballë është e lirë."
+        case .overtaking: return "Rregulli: parakalo vetëm kur korsia përballë mbetet e lirë për gjithë manovrën."
         }
     }
 

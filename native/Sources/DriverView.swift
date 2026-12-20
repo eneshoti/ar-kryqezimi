@@ -10,6 +10,8 @@ final class DriverViewController {
     private(set) var currentName: String?
     private var pip: ARView?
     private var pairs: [(source: Entity, copy: Entity)] = []
+    private weak var target: Entity?
+    private var leader: CAShapeLayer?
 
     private static let titles: [String: String] = [
         "Vehicle_West": "Nga makina e perëndimit",
@@ -28,7 +30,8 @@ final class DriverViewController {
         view.layer.cornerRadius = 14
         view.layer.masksToBounds = true
         view.layer.borderWidth = 1.5
-        view.layer.borderColor = UIColor.white.withAlphaComponent(0.85).cgColor
+        view.layer.borderColor = UIColor(red: 0.20, green: 0.55, blue: 1.0, alpha: 1).cgColor
+        view.layer.borderWidth = 2
         view.isUserInteractionEnabled = false
         let sky: UIColor
         switch environment {
@@ -48,18 +51,32 @@ final class DriverViewController {
         pairs.removeAll()
         collect(source: sourceRoot, copy: copy)
 
-        // Camera at the windscreen, looking along the vehicle's front (-Z), a little downward.
+        // Dashcam at the driver's eye height, just behind the windscreen, looking along the front (-Z).
+        // The vehicle's own body is hidden in the copy, so the view is never blocked by the hood or the cab.
         if let vehicleCopy = copy.findRecursively(named: name) {
             let length = IntersectionScene.spec(named: name)?.length ?? 0.14
+            if let body = vehicleCopy.findRecursively(named: "Body") {
+                pairs.removeAll { $0.copy === body || $0.copy.isDescendant(of: body) }
+                body.isEnabled = false
+            }
             let camera = PerspectiveCamera()
-            camera.camera.fieldOfViewInDegrees = 80
-            camera.camera.near = 0.003
+            camera.camera.fieldOfViewInDegrees = 75
+            camera.camera.near = 0.004
             camera.camera.far = 6
-            camera.position = [0, 0.052, -length * 0.18]
-            camera.orientation = simd_quatf(angle: -0.07, axis: [1, 0, 0])
+            camera.position = [0, length * 0.36, -length * 0.30]
+            camera.orientation = simd_quatf(angle: -0.10, axis: [1, 0, 0])
             vehicleCopy.addChild(camera)
         }
-        _ = sourceVehicle
+        target = sourceVehicle
+
+        // Dashed line from the floating view down to the car it shows.
+        let line = CAShapeLayer()
+        line.strokeColor = UIColor(red: 0.20, green: 0.55, blue: 1.0, alpha: 0.95).cgColor
+        line.fillColor = UIColor(red: 0.20, green: 0.55, blue: 1.0, alpha: 0.95).cgColor
+        line.lineWidth = 2
+        line.lineDashPattern = [5, 4]
+        host.layer.addSublayer(line)
+        leader = line
 
         let label = UILabel(frame: CGRect(x: 0, y: 148 - 24, width: 220, height: 24))
         label.autoresizingMask = [.flexibleWidth, .flexibleTopMargin]
@@ -76,6 +93,9 @@ final class DriverViewController {
     }
 
     func hide() {
+        leader?.removeFromSuperlayer()
+        leader = nil
+        target = nil
         pip?.removeFromSuperview()
         pip = nil
         pairs.removeAll()
@@ -108,7 +128,7 @@ extension DriverViewController {
         let scale = root.scale(relativeTo: nil).x
         let cam = host.cameraTransform.matrix
         let right = simd_normalize(SIMD3<Float>(cam.columns.0.x, 0, cam.columns.0.z))
-        let top = centre + SIMD3<Float>(0, 0.62 * scale, 0)
+        let top = centre + SIMD3<Float>(0, 0.38 * scale, 0)
         let edge = top + right * (0.30 * scale)
         guard let p = host.project(top), let q = host.project(edge) else { return }
         var width = CGFloat(abs(q.x - p.x)) * 2
@@ -118,7 +138,20 @@ extension DriverViewController {
         var y = CGFloat(p.y) - height
         let inset = host.safeAreaInsets
         x = min(max(x, 8), host.bounds.width - width - 8)
-        y = min(max(y, inset.top + 150), host.bounds.height - height - 340)
+        y = min(max(y, inset.top + 70), host.bounds.height - height - 330)
         view.frame = CGRect(x: x, y: y, width: width, height: height)
+
+        if let leader, let target, let car = host.project(target.position(relativeTo: nil)) {
+            let start = CGPoint(x: view.frame.midX, y: view.frame.maxY)
+            let end = CGPoint(x: CGFloat(car.x), y: CGFloat(car.y))
+            let path = UIBezierPath()
+            path.move(to: start)
+            path.addLine(to: end)
+            path.append(UIBezierPath(ovalIn: CGRect(x: end.x - 4, y: end.y - 4, width: 8, height: 8)))
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            leader.path = path.cgPath
+            CATransaction.commit()
+        }
     }
 }

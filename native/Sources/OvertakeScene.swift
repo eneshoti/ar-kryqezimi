@@ -108,24 +108,36 @@ enum OvertakeScene {
                                      position: [0, y, side * 0.078], color: white)
         }
 
-        // Hedge walls at both ends of the road hide cars driving in and out, so nothing pops into view.
+        // A tunnel at each end of the road: cars drive into the hill and out of it, so nothing pops into view.
+        let grass = UIColor(red: 0.20, green: 0.42, blue: 0.20, alpha: 1)
+        let stone = UIColor(red: 0.58, green: 0.56, blue: 0.52, alpha: 1)
         for side: Float in [-1, 1] {
-            IntersectionScene.addBox(to: root, name: "RoadScreen", size: [0.30, 0.085, 0.26],
-                                     position: [side * 0.82, 0.045, 0], color: UIColor(red: 0.16, green: 0.38, blue: 0.19, alpha: 1),
-                                     roughness: 0.95)
+            IntersectionScene.addBox(to: root, name: "TunnelHill", size: [0.24, 0.075, 0.60],
+                                     position: [side * 0.79, 0.0455, 0], color: grass, roughness: 0.95)
+            IntersectionScene.addBox(to: root, name: "TunnelHill", size: [0.16, 0.035, 0.46],
+                                     position: [side * 0.81, 0.1005, 0], color: grass, roughness: 0.95)
+            let face = side * (0.79 - 0.12 - 0.002)
+            IntersectionScene.addBox(to: root, name: "TunnelMouth", size: [0.004, 0.062, 0.17],
+                                     position: [face, 0.039, 0], color: UIColor(white: 0.04, alpha: 1))
+            for z: Float in [-0.095, 0.095] {
+                IntersectionScene.addBox(to: root, name: "TunnelStone", size: [0.012, 0.072, 0.022],
+                                         position: [face - side * 0.002, 0.044, z], color: stone)
+            }
+            IntersectionScene.addBox(to: root, name: "TunnelStone", size: [0.012, 0.016, 0.212],
+                                     position: [face - side * 0.002, 0.084, 0], color: stone)
         }
 
         // Scenery on both verges.
-        IntersectionScene.addBuilding(to: root, name: "RoadBuildingA", style: .house, position: [-0.28, 0.008, -0.23],
+        IntersectionScene.addBuilding(to: root, name: "RoadBuildingA", style: .house, position: [-0.30, 0.008, -0.205],
                                       width: 0.21, depth: 0.19, floors: 2,
                                       wall: UIColor(red: 0.89, green: 0.69, blue: 0.58, alpha: 1), trim: UIColor(white: 0.94, alpha: 1),
                                       accent: UIColor(red: 0.45, green: 0.26, blue: 0.16, alpha: 1), doorNormal: [0, 1])
-        IntersectionScene.addBuilding(to: root, name: "RoadBuildingB", style: .shop, position: [0.30, 0.008, 0.24],
+        IntersectionScene.addBuilding(to: root, name: "RoadBuildingB", style: .shop, position: [0.30, 0.008, -0.205],
                                       width: 0.23, depth: 0.19, floors: 2,
                                       wall: UIColor(red: 0.70, green: 0.80, blue: 0.86, alpha: 1), trim: UIColor(white: 0.92, alpha: 1),
-                                      accent: UIColor(red: 0.78, green: 0.15, blue: 0.15, alpha: 1), doorNormal: [0, -1])
+                                      accent: UIColor(red: 0.78, green: 0.15, blue: 0.15, alpha: 1), doorNormal: [0, 1])
         let treeSpots: [SIMD2<Float>] = [
-            [-0.50, -0.16], [-0.05, -0.20], [0.15, -0.17], [0.48, -0.14],
+            [-0.55, -0.16], [-0.06, -0.20], [0.50, -0.20],
             [-0.40, 0.16], [0.00, 0.20], [0.55, 0.15]
         ]
         for spot in treeSpots {

@@ -6,6 +6,16 @@ extension Entity {
         children.flatMap { [$0] + $0.allDescendants() }
     }
 
+    /// True when `ancestor` is somewhere above this entity in the hierarchy.
+    func isDescendant(of ancestor: Entity) -> Bool {
+        var node = parent
+        while let current = node {
+            if current === ancestor { return true }
+            node = current.parent
+        }
+        return false
+    }
+
     /// First entity (this one included) with the given name, searching depth first.
     func findRecursively(named target: String) -> Entity? {
         if name == target { return self }

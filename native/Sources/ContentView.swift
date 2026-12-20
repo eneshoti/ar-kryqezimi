@@ -4,6 +4,7 @@ struct ContentView: View {
     @State private var selectedTab: AppTab = .home
     @State private var isARActive = false
     @State private var isDepthDiagnosticActive = false
+    @State private var isSimulatorActive = false
     @State private var depthDiagnosticStatus = "Duke përgatitur Metal dhe LiDAR…"
     @State private var status = "Lëviz telefonin ngadalë për të skanuar sipërfaqen."
     @State private var isPlaced = false
@@ -22,7 +23,9 @@ struct ContentView: View {
     var body: some View {
         ZStack {
             ink.ignoresSafeArea()
-            if isDepthDiagnosticActive {
+            if isSimulatorActive {
+                DrivingSimulatorView { isSimulatorActive = false }
+            } else if isDepthDiagnosticActive {
                 depthDiagnosticExperience
             } else if isARActive {
                 arExperience
@@ -180,8 +183,33 @@ struct ContentView: View {
             }
             .buttonStyle(.plain)
 
+            Button {
+                isSimulatorActive = true
+            } label: {
+                HStack(spacing: 14) {
+                    Image(systemName: "car.side.fill")
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(ink)
+                        .frame(width: 48, height: 48)
+                        .background(accent, in: RoundedRectangle(cornerRadius: 14))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Simulatori · Ulqin")
+                            .font(.system(size: 16, weight: .bold, design: .rounded))
+                        Text("Dritare AR · timon, pedale, marshe manuale · provim praktik")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.white.opacity(0.6))
+                    }
+                    Spacer()
+                    Image(systemName: "arrow.up.right").foregroundStyle(accent)
+                }
+                .padding(15)
+                .background(accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 18))
+                .overlay(RoundedRectangle(cornerRadius: 18).stroke(accent.opacity(0.35), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+
             HStack(spacing: 10) {
-                statCard(value: "05", label: "Skenarë", icon: "signpost.right.fill")
+                statCard(value: "\(ARScenario.allCases.count)", label: "Skenarë", icon: "signpost.right.fill")
                 statCard(value: "AR", label: "3D interaktiv", icon: "arkit")
                 statCard(value: "\(score)", label: "Pikë", icon: "trophy.fill")
             }

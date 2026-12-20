@@ -1,0 +1,265 @@
+import RealityKit
+import UIKit
+
+/// Builds the 3D town of the simulator from a SimMap at real scale (metres). Everything of one material
+/// is merged into a single mesh (MeshBatch / triangle lists) so thousands of OSM shapes stay fast.
+enum SimWorld {
+    static let roadY: Float = 0.03
+
+    private final class Triangles {
+        var positions: [SIMD3<Float>] = []
+        var normals: [SIMD3<Float>] = []
+        var indices: [UInt32] = []
+
+        func add(_ a: SIMD3<Float>, _ b: SIMD3<Float>, _ c: SIMD3<Float>, normal: SIMD3<Float>) {
+            let base = UInt32(positions.count)
+            positions += [a, b, c]
+            normals += [normal, normal, normal]
+            // Both windings, so the face shows from above whatever order the source polygon had.
+            indices += [base, base + 1, base + 2, base, base + 2, base + 1]
+        }
+
+        func quad(_ a: SIMD3<Float>, _ b: SIMD3<Float>, _ c: SIMD3<Float>, _ d: SIMD3<Float>, normal: SIMD3<Float>) {
+            add(a, b, c, normal: normal)
+            add(a, c, d, normal: normal)
+        }
+
+        func entity(_ material: Material, name: String) -> ModelEntity? {
+            guard !indices.isEmpty else { return nil }
+            var descriptor = MeshDescriptor(name: name)
+            descriptor.positions = MeshBuffers.Positions(positions)
+            descriptor.normals = MeshBuffers.Normals(normals)
+            descriptor.primitives = .triangles(indices)
+            guard let mesh = try? MeshResource.generate(from: [descriptor]) else { return nil }
+            let entity = ModelEntity(mesh: mesh, materials: [material])
+            entity.name = name
+            return entity
+        }
+    }
+
+    private static func mat(_ color: UIColor, rough: Float = 0.9) -> SimpleMaterial {
+        SimpleMaterial(color: color, roughness: .float(rough), isMetallic: false)
+    }
+
+    static func make(from map: SimMap) -> Entity {
+        let world = Entity()
+        world.name = "SimWorld"
+
+        // Ground.
+        let ground = Triangles()
+        let g: Float = 1500
+        ground.quad([-g, 0, -g], [g, 0, -g], [g, 0, g], [-g, 0, g], normal: [0, 1, 0])
+        if let e = ground.entity(mat(UIColor(red: 0.55, green: 0.56, blue: 0.48, alpha: 1)), name: "Ground") { world.addChild(e) }
+
+        // Sea and beach polygons (slightly above the ground so they cover it).
+        let sea = Triangles(), sand = Triangles()
+        for ring in map.sea { fill(ring.map(SimMap.point), y: 0.012, into: sea) }
+        for ring in map.beach { fill(ring.map(SimMap.point), y: 0.008, into: sand) }
+        if let e = sea.entity(SimpleMaterial(color: UIColor(red: 0.10, green: 0.42, blue: 0.62, alpha: 1), roughness: .float(0.15), isMetallic: false), name: "Sea") { world.addChild(e) }
+        if let e = sand.entity(mat(UIColor(red: 0.86, green: 0.78, blue: 0.60, alpha: 1)), name: "Beach") { world.addChild(e) }
+
+        // Roads, centre lines, kerbs.
+        let asphalt = Triangles(), paint = Triangles(), kerb = Triangles()
+        for (index, road) in map.roads.enumerated() {
+            let pts = road.points
+            guard pts.count >= 2 else { continue }
+            let y = roadY + Float(index % 7) * 0.0015   // tiny offsets: overlapping roads never flicker
+            strip(pts, halfWidth: road.width / 2, y: y, into: asphalt)
+            strip(pts, halfWidth: road.width / 2 + 0.35, y: y - 0.005, into: kerb)
+            if !road.oneway && road.width >= 5.5 {
+                dashes(pts, y: y + 0.004, into: paint)
+            }
+        }
+        if let e = kerb.entity(mat(UIColor(white: 0.62, alpha: 1)), name: "Kerbs") { world.addChild(e) }
+        if let e = asphalt.entity(mat(UIColor(red: 0.20, green: 0.21, blue: 0.23, alpha: 1), rough: 0.95), name: "Roads") { world.addChild(e) }
+        if let e = paint.entity(UnlitMaterial(color: UIColor(white: 0.92, alpha: 1)), name: "Markings") { world.addChild(e) }
+
+        // Zebra crossings across the nearest road.
+        let zebra = Triangles()
+        for c in map.crossings {
+            let p = SimMap.point(c)
+            guard let hit = map.nearestRoad(to: p), hit.distance < 6 else { continue }
+            let width = map.roads[hit.road].width
+            let dir = hit.direction
+            let across = SIMD2<Float>(-dir.y, dir.x)
+            var offset: Float = -width / 2 + 0.3
+            while offset < width / 2 - 0.3 {
+                let centre = p + across * offset
+                let a = centre - dir * 1.6 - across * 0.25, b = centre + dir * 1.6 - across * 0.25
+                let c2 = centre + dir * 1.6 + across * 0.25, d = centre - dir * 1.6 + across * 0.25
+                let y = roadY + 0.015
+                zebra.quad([a.x, y, a.y], [b.x, y, b.y], [c2.x, y, c2.y], [d.x, y, d.y], normal: [0, 1, 0])
+                offset += 1.0
+            }
+        }
+        if let e = zebra.entity(UnlitMaterial(color: UIColor(white: 0.95, alpha: 1)), name: "Crossings") { world.addChild(e) }
+
+        // Buildings: Ulcinj-like white and cream walls, terracotta roofs.
+        let wallColors = [UIColor(white: 0.93, alpha: 1), UIColor(red: 0.93, green: 0.88, blue: 0.78, alpha: 1),
+                          UIColor(red: 0.86, green: 0.80, blue: 0.70, alpha: 1)]
+        let walls = wallColors.map { _ in Triangles() }
+        let roofs = Triangles(), flatRoofs = Triangles()
+        for (index, building) in map.buildings.enumerated() {
+            var pts = building.points
+            if pts.count > 2, pts.first == pts.last { pts.removeLast() }
+            guard pts.count >= 3 else { continue }
+            let h = max(3, building.h)
+            let wall = walls[index % walls.count]
+            for i in 0..<pts.count {
+                let a = pts[i], b = pts[(i + 1) % pts.count]
+                let edge = b - a
+                guard simd_length(edge) > 0.05 else { continue }
+                let n = simd_normalize(SIMD2<Float>(edge.y, -edge.x))
+                wall.quad([a.x, 0, a.y], [b.x, 0, b.y], [b.x, h, b.y], [a.x, h, a.y], normal: [n.x, 0, n.y])
+            }
+            fill(pts, y: h, into: index % 3 == 0 ? flatRoofs : roofs)
+        }
+        for (i, wall) in walls.enumerated() {
+            if let e = wall.entity(mat(wallColors[i]), name: "Walls\(i)") { world.addChild(e) }
+        }
+        if let e = roofs.entity(mat(UIColor(red: 0.70, green: 0.33, blue: 0.22, alpha: 1)), name: "Roofs") { world.addChild(e) }
+        if let e = flatRoofs.entity(mat(UIColor(white: 0.55, alpha: 1)), name: "FlatRoofs") { world.addChild(e) }
+
+        // Signs and traffic lights at real size (the tabletop signs scaled up 25 times).
+        for s in map.stops { addSign(RoadSigns.makeStop(), at: SimMap.point(s), map: map, to: world) }
+        for s in map.giveways { addSign(RoadSigns.makeGiveWay(), at: SimMap.point(s), map: map, to: world) }
+        for (index, s) in map.signals.enumerated() {
+            let light = makeTrafficLight()
+            light.name = "SimSignal_\(index)"
+            place(light, at: SimMap.point(s), map: map, to: world)
+        }
+
+        // Sun.
+        let sun = DirectionalLight()
+        sun.light.intensity = 3200
+        sun.shadow = DirectionalLightComponent.Shadow(maximumDistance: 60, depthBias: 2)
+        sun.orientation = simd_quatf(angle: -0.9, axis: [1, 0, 0]) * simd_quatf(angle: 0.6, axis: [0, 1, 0])
+        world.addChild(sun)
+        return world
+    }
+
+    // MARK: - Geometry helpers
+
+    /// Road surface along a polyline with mitred corners.
+    private static func strip(_ pts: [SIMD2<Float>], halfWidth: Float, y: Float, into tris: Triangles) {
+        var left: [SIMD2<Float>] = [], right: [SIMD2<Float>] = []
+        for i in 0..<pts.count {
+            let prev = pts[max(i - 1, 0)], next = pts[min(i + 1, pts.count - 1)]
+            var dir = next - prev
+            if simd_length(dir) < 0.001 { dir = [1, 0] }
+            dir = simd_normalize(dir)
+            let side = SIMD2<Float>(-dir.y, dir.x)
+            var scale: Float = 1
+            if i > 0 && i < pts.count - 1 {
+                let d1 = simd_normalize(pts[i] - pts[i - 1]), d2 = simd_normalize(pts[i + 1] - pts[i])
+                let cosHalf = sqrt(max(0.2, (1 + simd_dot(d1, d2)) / 2))
+                scale = min(1 / cosHalf, 2.2)
+            }
+            right.append(pts[i] + side * halfWidth * scale)
+            left.append(pts[i] - side * halfWidth * scale)
+        }
+        for i in 0..<(pts.count - 1) {
+            tris.quad([left[i].x, y, left[i].y], [left[i + 1].x, y, left[i + 1].y],
+                      [right[i + 1].x, y, right[i + 1].y], [right[i].x, y, right[i].y], normal: [0, 1, 0])
+        }
+    }
+
+    /// Dashed centre line: 3 m paint, 6 m gap.
+    private static func dashes(_ pts: [SIMD2<Float>], y: Float, into tris: Triangles) {
+        var carry: Float = 0
+        for i in 0..<(pts.count - 1) {
+            let a = pts[i], b = pts[i + 1]
+            let len = simd_distance(a, b)
+            guard len > 0.01 else { continue }
+            let dir = (b - a) / len
+            let side = SIMD2<Float>(-dir.y, dir.x) * 0.06
+            var s = carry
+            while s < len {
+                let e = min(s + 3, len)
+                let p = a + dir * s, q = a + dir * e
+                tris.quad([p.x - side.x, y, p.y - side.y], [q.x - side.x, y, q.y - side.y],
+                          [q.x + side.x, y, q.y + side.y], [p.x + side.x, y, p.y + side.y], normal: [0, 1, 0])
+                s += 9
+            }
+            carry = s - len
+        }
+    }
+
+    /// Fills a simple polygon (convex or concave) with ear clipping.
+    private static func fill(_ ring: [SIMD2<Float>], y: Float, into tris: Triangles) {
+        var pts = ring
+        if pts.count > 2, pts.first == pts.last { pts.removeLast() }
+        guard pts.count >= 3 else { return }
+        var area: Float = 0
+        for i in 0..<pts.count {
+            let a = pts[i], b = pts[(i + 1) % pts.count]
+            area += a.x * b.y - b.x * a.y
+        }
+        if area < 0 { pts.reverse() }
+        func cross(_ o: SIMD2<Float>, _ a: SIMD2<Float>, _ b: SIMD2<Float>) -> Float {
+            (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x)
+        }
+        var guardCount = 0
+        while pts.count > 3 && guardCount < 10_000 {
+            guardCount += 1
+            var clipped = false
+            for i in 0..<pts.count {
+                let a = pts[(i + pts.count - 1) % pts.count], b = pts[i], c = pts[(i + 1) % pts.count]
+                guard cross(a, b, c) > 0 else { continue }
+                var inside = false
+                for p in pts where p != a && p != b && p != c {
+                    if cross(a, b, p) >= 0 && cross(b, c, p) >= 0 && cross(c, a, p) >= 0 { inside = true; break }
+                }
+                if inside { continue }
+                tris.add([a.x, y, a.y], [b.x, y, b.y], [c.x, y, c.y], normal: [0, 1, 0])
+                pts.remove(at: i)
+                clipped = true
+                break
+            }
+            if !clipped { break }
+        }
+        if pts.count == 3 {
+            tris.add([pts[0].x, y, pts[0].y], [pts[1].x, y, pts[1].y], [pts[2].x, y, pts[2].y], normal: [0, 1, 0])
+        }
+    }
+
+    /// Puts a sign at the right edge of the nearest road, facing the traffic that drives toward it.
+    private static func addSign(_ sign: Entity, at p: SIMD2<Float>, map: SimMap, to world: Entity) {
+        sign.scale = SIMD3<Float>(repeating: 25)
+        place(sign, at: p, map: map, to: world)
+    }
+
+    private static func place(_ entity: Entity, at p: SIMD2<Float>, map: SimMap, to world: Entity) {
+        guard let hit = map.nearestRoad(to: p) else {
+            entity.position = [p.x, 0, p.y]
+            world.addChild(entity)
+            return
+        }
+        let width = map.roads[hit.road].width
+        let right = SIMD2<Float>(-hit.direction.y, hit.direction.x)
+        let spot = p + right * (width / 2 + 1.2)
+        entity.position = [spot.x, 0, spot.y]
+        // Face the drivers coming along the road direction (they look along +direction).
+        entity.orientation = IntersectionScene.orientation(heading: -hit.direction)
+        world.addChild(entity)
+    }
+
+    /// Real-size traffic light: pole and a three-lamp head whose lamps the simulator switches.
+    static func makeTrafficLight() -> Entity {
+        let light = Entity()
+        let pole = ModelEntity(mesh: .generateBox(size: [0.12, 3.2, 0.12]), materials: [mat(UIColor(white: 0.25, alpha: 1))])
+        pole.position = [0, 1.6, 0]
+        light.addChild(pole)
+        let head = ModelEntity(mesh: .generateBox(size: [0.38, 1.0, 0.30]), materials: [mat(UIColor(white: 0.1, alpha: 1))])
+        head.position = [0, 3.6, 0]
+        light.addChild(head)
+        let colors: [(String, UIColor, Float)] = [("Red", .red, 3.92), ("Amber", .orange, 3.6), ("Green", .green, 3.28)]
+        for (name, color, y) in colors {
+            let lamp = ModelEntity(mesh: .generateSphere(radius: 0.12), materials: [UnlitMaterial(color: color)])
+            lamp.name = name
+            lamp.position = [0, y, -0.16]
+            light.addChild(lamp)
+        }
+        return light
+    }
+}

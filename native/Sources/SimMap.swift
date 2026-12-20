@@ -108,18 +108,4 @@ extension SimMap {
         stops: [[0, -6]], giveways: [], signals: [], crossings: [[100, 0]],
         sea: [[[-400, 60], [400, 60], [400, 500], [-400, 500]]], beach: [],
         spawn: [-150, 2, Float.pi / 2])
-
-    init(name: String, roads: [Road], buildings: [Building], stops: [[Float]], giveways: [[Float]],
-         signals: [[Float]], crossings: [[Float]], sea: [[[Float]]], beach: [[[Float]]], spawn: [Float]) {
-        self.name = name
-        self.roads = roads
-        self.buildings = buildings
-        self.stops = stops
-        self.giveways = giveways
-        self.signals = signals
-        self.crossings = crossings
-        self.sea = sea
-        self.beach = beach
-        self.spawn = spawn
-    }
 }

@@ -105,6 +105,9 @@ struct DrivingSimulatorView: View {
                     .background(accent, in: Capsule()).foregroundStyle(ink)
             }
             .disabled(engine == nil)
+            Text("Harta: © OpenStreetMap contributors (ODbL)")
+                .font(.system(size: 9))
+                .foregroundStyle(.white.opacity(0.5))
         }
         .padding(16)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))

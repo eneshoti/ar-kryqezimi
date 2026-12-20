@@ -123,7 +123,7 @@ def convert(path):
     norm = math.hypot(*side) or 1
     spawn = [r1(a[0] + side[0] / norm * best['width'] / 4), r1(a[1] + side[1] / norm * best['width'] / 4), round(heading, 3)]
 
-    write({'name': 'Ulqin (OpenStreetMap)', 'roads': roads, 'buildings': buildings, 'stops': stops,
+    write({'name': os.environ.get('MAP_NAME', 'Ulqin (OpenStreetMap)'), 'roads': roads, 'buildings': buildings, 'stops': stops,
            'giveways': giveways, 'signals': signals, 'crossings': crossings, 'sea': sea, 'beach': beaches,
            'spawn': spawn})
 

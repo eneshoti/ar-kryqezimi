@@ -41,6 +41,44 @@ enum SimWorld {
         SimpleMaterial(color: color, roughness: .float(rough), isMetallic: false)
     }
 
+    /// Route of a mission: green chevrons on the lane every 6 m and a chequered finish line.
+    static func makeRoute(for mission: SimMission) -> Entity {
+        let holder = Entity()
+        holder.name = "SimRoute"
+        guard mission.route.count > 1 else { return holder }
+        let arrows = Triangles(), white = Triangles(), black = Triangles()
+        let y = roadY + 0.03
+        func v(_ p: SIMD2<Float>) -> SIMD3<Float> { SIMD3<Float>(p.x, y, p.y) }
+        var s: Float = 8
+        while s < mission.total - 4 {
+            let (p, t) = mission.pose(at: s)
+            let r = SIMD2<Float>(-t.y, t.x)
+            let tip = p + t * 0.7
+            let left = p - r * 0.75 - t * 0.2
+            let right = p + r * 0.75 - t * 0.2
+            let back = t * 0.4
+            arrows.quad(v(left), v(tip), v(tip - back), v(left - back), normal: [0, 1, 0])
+            arrows.quad(v(tip), v(right), v(right - back), v(tip - back), normal: [0, 1, 0])
+            s += 6
+        }
+        // Finish: two rows of squares across the lane, alternating colours.
+        let (end, t) = mission.pose(at: mission.total)
+        let r = SIMD2<Float>(-t.y, t.x)
+        let cell: Float = 0.55
+        for row in 0..<2 {
+            for column in -3..<3 {
+                let a = end + r * (Float(column) * cell) + t * (Float(row) * cell)
+                let quad = (v(a), v(a + r * cell), v(a + r * cell + t * cell), v(a + t * cell))
+                let target = (row + column) % 2 == 0 ? white : black
+                target.quad(quad.0, quad.1, quad.2, quad.3, normal: [0, 1, 0])
+            }
+        }
+        if let e = arrows.entity(UnlitMaterial(color: UIColor(red: 0.23, green: 0.82, blue: 0.66, alpha: 1)), name: "RouteArrows") { holder.addChild(e) }
+        if let e = white.entity(UnlitMaterial(color: .white), name: "FinishWhite") { holder.addChild(e) }
+        if let e = black.entity(UnlitMaterial(color: UIColor(white: 0.05, alpha: 1)), name: "FinishBlack") { holder.addChild(e) }
+        return holder
+    }
+
     static func make(from map: SimMap) -> Entity {
         let world = Entity()
         world.name = "SimWorld"

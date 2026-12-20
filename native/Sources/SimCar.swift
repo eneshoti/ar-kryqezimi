@@ -22,6 +22,8 @@ final class SimInputs {
     /// -1 = R, 0 = N, 1...5 (in automatic 1 means D).
     var requestedGear: Int?
     var startEngine = false
+    /// Gently keeps the car in its lane while the wheel is not touched.
+    var laneAssist = true
 }
 
 /// Car physics with three gearbox modes. Honest but forgiving: the default is automatic, the

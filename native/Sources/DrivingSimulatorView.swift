@@ -11,7 +11,6 @@ struct DrivingSimulatorView: View {
     @StateObject private var state = SimState()
     @State private var engine: SimEngine?
     @State private var openRequest = UUID()
-    @State private var wheelDrag: CGFloat = 0
     @State private var tiltMode = false
     @State private var showReport = false
     @State private var gas: CGFloat = 0
@@ -27,245 +26,304 @@ struct DrivingSimulatorView: View {
                 SimARView(engine: engine, openRequest: openRequest).ignoresSafeArea()
             } else {
                 ink.ignoresSafeArea()
-                ProgressView("Duke ndërtuar Ulqinin…").tint(.white)
+                ProgressView("Duke ndërtuar qytetin…").tint(.white)
             }
 
-            VStack(spacing: 10) {
+            VStack(spacing: 8) {
                 topBar
-                if let toast = state.toast {
-                    Text(toast)
-                        .font(.system(size: 13, weight: .bold))
-                        .padding(.horizontal, 14).padding(.vertical, 9)
-                        .background(state.toastIsError ? Color.red.opacity(0.85) : accent.opacity(0.9), in: Capsule())
-                        .foregroundStyle(.white)
-                        .transition(.opacity)
-                }
+                messages
                 Spacer()
-                if !state.portalOpen {
-                    openCard
+                if state.portalOpen {
+                    controls
                 } else {
-                    cockpit
+                    openCard
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.bottom, 8)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
             .animation(.easeOut(duration: 0.2), value: state.toast)
         }
         .preferredColorScheme(.dark)
         .onAppear {
+            AppDelegate.lock(.landscape, rotateTo: .landscapeRight)
             guard engine == nil else { return }
             let map = SimMap.loadBundled() ?? SimMap.fallback
             DispatchQueue.main.async {
                 engine = SimEngine(map: map, state: state)
             }
         }
+        .onDisappear {
+            AppDelegate.lock(.portrait, rotateTo: .portrait)
+        }
         .sheet(isPresented: $showReport) { report }
     }
 
-    // MARK: - Pieces
+    // MARK: - Top
 
     private var topBar: some View {
-        HStack {
+        HStack(spacing: 10) {
             Button {
                 engine?.closePortal()
+                AppDelegate.lock(.portrait, rotateTo: .portrait)
                 onClose()
             } label: {
                 Image(systemName: "xmark").font(.system(size: 14, weight: .bold))
-                    .frame(width: 40, height: 40).background(.ultraThinMaterial, in: Circle())
+                    .frame(width: 38, height: 38).background(.ultraThinMaterial, in: Circle())
             }
             .accessibilityLabel("Mbyll simulatorin")
             VStack(alignment: .leading, spacing: 1) {
-                Text("SIMULATORI · ULQIN").font(.system(size: 9, weight: .black)).tracking(1.4).foregroundStyle(accent)
-                Text(state.roadName.isEmpty ? state.mapName : state.roadName).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                Text("SIMULATORI").font(.system(size: 9, weight: .black)).tracking(1.4).foregroundStyle(accent)
+                Text(state.roadName.isEmpty ? state.mapName : state.roadName)
+                    .font(.system(size: 12, weight: .semibold)).lineLimit(1)
             }
             Spacer()
-            Text("\(state.score)").font(.system(size: 16, weight: .black, design: .rounded))
-                .frame(width: 48, height: 40).background(.ultraThinMaterial, in: Capsule())
+            Menu {
+                Section("Marshet") {
+                    ForEach(Transmission.allCases, id: \.self) { mode in
+                        Button {
+                            engine?.setTransmission(mode)
+                        } label: {
+                            Label(mode.rawValue, systemImage: state.transmission == mode ? "checkmark" : "gearshape")
+                        }
+                    }
+                }
+                Section("Drejtimi") {
+                    Button {
+                        tiltMode = false
+                        engine?.inputs.tiltSteering = false
+                    } label: { Label("Timon në ekran", systemImage: tiltMode ? "steeringwheel" : "checkmark") }
+                    Button {
+                        tiltMode = true
+                        engine?.inputs.tiltSteering = true
+                        engine?.recalibrateTilt()
+                    } label: { Label("Anim i telefonit", systemImage: tiltMode ? "checkmark" : "iphone.gen3") }
+                }
+            } label: {
+                Label(state.transmission.rawValue, systemImage: "slider.horizontal.3")
+                    .font(.system(size: 12, weight: .bold))
+                    .padding(.horizontal, 12).frame(height: 38)
+                    .background(.ultraThinMaterial, in: Capsule())
+            }
+            Text("\(state.score)")
+                .font(.system(size: 16, weight: .black, design: .rounded))
+                .frame(width: 50, height: 38).background(.ultraThinMaterial, in: Capsule())
                 .accessibilityLabel("Pikët: \(state.score)")
             Button { showReport = true } label: {
                 Image(systemName: "list.bullet.clipboard").font(.system(size: 14, weight: .bold))
-                    .frame(width: 40, height: 40).background(.ultraThinMaterial, in: Circle())
+                    .frame(width: 38, height: 38).background(.ultraThinMaterial, in: Circle())
             }
-            .accessibilityLabel("Raporti i provimit")
+            .accessibilityLabel("Raporti")
+        }
+    }
+
+    @ViewBuilder
+    private var messages: some View {
+        if let toast = state.toast {
+            Text(toast)
+                .font(.system(size: 13, weight: .bold))
+                .padding(.horizontal, 14).padding(.vertical, 8)
+                .background(state.toastIsError ? Color.red.opacity(0.85) : accent.opacity(0.9), in: Capsule())
+                .foregroundStyle(.white)
+                .transition(.opacity)
+        } else if let hint = state.hint, state.portalOpen {
+            Label(hint, systemImage: "lightbulb.fill")
+                .font(.system(size: 12, weight: .bold))
+                .padding(.horizontal, 12).padding(.vertical, 7)
+                .background(Color.yellow.opacity(0.85), in: Capsule())
+                .foregroundStyle(ink)
         }
     }
 
     private var openCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Mbaje telefonin drejt para vetes, në lartësinë e syve.")
-                .font(.system(size: 15, weight: .bold))
-            Text("Dritarja hapet rreth 1 m para teje dhe pas saj është qyteti. Lëviz telefonin pak dhe shiko si ndryshon pamja, si nga xhami i makinës.")
-                .font(.system(size: 12)).foregroundStyle(.white.opacity(0.75))
+        HStack(spacing: 16) {
+            Image(systemName: "rotate.right").font(.system(size: 30)).foregroundStyle(accent)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Mbaje telefonin horizontalisht, para vetes, si xhamin e makinës.")
+                    .font(.system(size: 14, weight: .bold))
+                Text("Dritarja hapet rreth 1 m para teje; pas saj është qyteti. Fillon me marshe automatike: shtyp Gaz dhe drejto.")
+                    .font(.system(size: 11)).foregroundStyle(.white.opacity(0.75))
+            }
             Button {
                 openRequest = UUID()
             } label: {
-                Label("Hap dritaren", systemImage: "rectangle.portrait.and.arrow.forward")
+                Label("Hap dritaren", systemImage: "rectangle.and.arrow.up.right.and.arrow.down.left")
                     .font(.system(size: 14, weight: .bold))
-                    .frame(maxWidth: .infinity).padding(.vertical, 13)
+                    .padding(.horizontal, 18).padding(.vertical, 12)
                     .background(accent, in: Capsule()).foregroundStyle(ink)
             }
             .disabled(engine == nil)
-            Text("Harta: © OpenStreetMap contributors (ODbL)")
-                .font(.system(size: 9))
-                .foregroundStyle(.white.opacity(0.5))
         }
-        .padding(16)
+        .padding(14)
+        .frame(maxWidth: 640)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
     }
 
-    private var cockpit: some View {
-        VStack(spacing: 10) {
-            gauges
-            HStack(alignment: .bottom, spacing: 10) {
-                steeringWheel
-                gearbox
-                pedals
-            }
-            HStack(spacing: 8) {
-                indicatorButton(left: true)
-                Button {
-                    engine?.inputs.startEngine = true
-                } label: {
-                    Label(state.engineOn ? "Ndezur" : "Ndiz", systemImage: "key.fill")
-                        .font(.system(size: 11, weight: .bold))
-                        .padding(.horizontal, 10).padding(.vertical, 9)
-                        .background(state.engineOn ? accent.opacity(0.85) : Color.orange.opacity(0.85), in: Capsule())
-                        .foregroundStyle(ink)
+    // MARK: - Driving controls (landscape: wheel left, dashboard centre, pedals right)
+
+    private var controls: some View {
+        HStack(alignment: .bottom, spacing: 12) {
+            steering
+            Spacer(minLength: 8)
+            VStack(spacing: 8) {
+                dashboard
+                HStack(spacing: 8) {
+                    indicatorButton(left: true)
+                    gearSelector
+                    indicatorButton(left: false)
                 }
-                Button {
-                    tiltMode.toggle()
-                    engine?.inputs.tiltSteering = tiltMode
-                    engine?.inputs.wheel = 0
-                } label: {
-                    Label(tiltMode ? "Anim" : "Timon", systemImage: tiltMode ? "iphone.gen3.radiowaves.left.and.right" : "steeringwheel")
-                        .font(.system(size: 11, weight: .bold))
-                        .padding(.horizontal, 10).padding(.vertical, 9)
-                        .background(Color.white.opacity(0.14), in: Capsule())
-                }
-                indicatorButton(left: false)
             }
+            .padding(10)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18))
+            Spacer(minLength: 8)
+            pedals
         }
-        .padding(12)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22))
     }
 
-    private var gauges: some View {
+    private var dashboard: some View {
         HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text("\(state.kmh)").font(.system(size: 34, weight: .black, design: .rounded))
+            VStack(spacing: 0) {
+                Text("\(state.kmh)").font(.system(size: 30, weight: .black, design: .rounded))
                 Text("km/h").font(.system(size: 9, weight: .bold)).foregroundStyle(.white.opacity(0.6))
             }
+            .frame(width: 62)
             VStack(alignment: .leading, spacing: 4) {
-                Text("RPM \(Int(state.rpm))").font(.system(size: 10, weight: .bold, design: .monospaced))
+                Text(state.engineOn ? "RPM \(Int(state.rpm))" : "Motori i fikur")
+                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .foregroundStyle(state.engineOn ? .white : .orange)
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
                         Capsule().fill(Color.white.opacity(0.12))
-                        Capsule().fill(state.rpm > 5200 ? Color.red : accent)
+                        Capsule().fill(state.rpm > 5000 ? Color.red : accent)
                             .frame(width: geo.size.width * CGFloat(min(state.rpm / 6500, 1)))
                     }
                 }
-                .frame(height: 8)
+                .frame(width: 110, height: 8)
             }
-            Text(gearLabel(state.gear))
-                .font(.system(size: 24, weight: .black, design: .rounded))
-                .frame(width: 44, height: 44)
-                .background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
             ZStack {
                 Circle().fill(.white)
                 Circle().stroke(Color.red, lineWidth: 5)
                 Text("\(state.limit)").font(.system(size: 14, weight: .black)).foregroundStyle(.black)
             }
-            .frame(width: 42, height: 42)
-            .accessibilityLabel("Kufiri i shpejtësisë \(state.limit) km/h")
+            .frame(width: 40, height: 40)
+            .accessibilityLabel("Kufiri \(state.limit) km/h")
+            if !state.engineOn {
+                Button { engine?.inputs.startEngine = true } label: {
+                    Label("Ndiz", systemImage: "key.fill").font(.system(size: 11, weight: .bold))
+                        .padding(.horizontal, 10).padding(.vertical, 8)
+                        .background(Color.orange, in: Capsule()).foregroundStyle(ink)
+                }
+            }
         }
     }
 
     private func gearLabel(_ gear: Int) -> String {
-        gear == -1 ? "R" : (gear == 0 ? "N" : "\(gear)")
+        if state.transmission == .automatic { return gear == -1 ? "R" : (gear == 0 ? "N" : "D") }
+        return gear == -1 ? "R" : (gear == 0 ? "N" : "\(gear)")
     }
 
-    private var steeringWheel: some View {
-        let angle = Double(state.steer / SimCar.maxSteer) * 120
-        return Image(systemName: "steeringwheel")
-            .resizable().scaledToFit()
-            .frame(width: 104, height: 104)
-            .rotationEffect(.degrees(angle))
-            .foregroundStyle(tiltMode ? Color.white.opacity(0.35) : .white)
-            .contentShape(Circle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { value in
-                        guard !tiltMode else { return }
-                        engine?.inputs.wheel = Float(max(-1, min(1, value.translation.width / 90)))
-                    }
-                    .onEnded { _ in engine?.inputs.wheel = 0 }   // self-centring
-            )
-            .accessibilityLabel("Timoni")
-    }
-
-    private var gearbox: some View {
-        let rows: [[Int?]] = [[1, 3, 5], [nil, 0, nil], [2, 4, -1]]
-        return VStack(spacing: 4) {
-            ForEach(0..<3, id: \.self) { r in
-                HStack(spacing: 4) {
-                    ForEach(0..<3, id: \.self) { c in
-                        if let gear = rows[r][c] {
-                            Button { engine?.inputs.requestedGear = gear } label: {
-                                Text(gearLabel(gear))
-                                    .font(.system(size: 13, weight: .black, design: .rounded))
-                                    .frame(width: 30, height: 30)
-                                    .background(state.gear == gear ? accent : Color.white.opacity(0.12),
-                                                in: RoundedRectangle(cornerRadius: 8))
-                                    .foregroundStyle(state.gear == gear ? ink : .white)
-                            }
-                            .buttonStyle(.plain)
-                        } else {
-                            Color.clear.frame(width: 30, height: 30)
-                        }
-                    }
-                }
+    @ViewBuilder
+    private var gearSelector: some View {
+        if state.transmission == .automatic {
+            HStack(spacing: 4) {
+                ForEach([-1, 0, 1], id: \.self) { gear in gearButton(gear, width: 44) }
+            }
+            if state.gear == 1 {
+                Text("\(state.actualGear)").font(.system(size: 10, weight: .bold)).foregroundStyle(.white.opacity(0.6))
+            }
+        } else {
+            // H pattern: 1 3 5 on top, N in the middle, 2 4 R below.
+            VStack(spacing: 3) {
+                HStack(spacing: 3) { gearButton(1); gearButton(3); gearButton(5) }
+                HStack(spacing: 3) { gearButton(0, width: 96) }
+                HStack(spacing: 3) { gearButton(2); gearButton(4); gearButton(-1) }
             }
         }
-        .accessibilityLabel("Kutia e marsheve")
+    }
+
+    private func gearButton(_ gear: Int, width: CGFloat = 30) -> some View {
+        Button { engine?.inputs.requestedGear = gear } label: {
+            Text(gearLabel(gear))
+                .font(.system(size: 13, weight: .black, design: .rounded))
+                .frame(width: width, height: 28)
+                .background(state.gear == gear ? accent : Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+                .foregroundStyle(state.gear == gear ? ink : .white)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Marshi \(gearLabel(gear))")
+    }
+
+    @ViewBuilder
+    private var steering: some View {
+        if tiltMode {
+            VStack(spacing: 6) {
+                Image(systemName: "iphone.gen3.radiowaves.left.and.right").font(.system(size: 30))
+                Text("Anim: rrotullo telefonin si timon").font(.system(size: 10, weight: .bold)).multilineTextAlignment(.center)
+                Button("Qendro") { engine?.recalibrateTilt() }
+                    .font(.system(size: 11, weight: .bold))
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+                    .background(Color.white.opacity(0.15), in: Capsule())
+            }
+            .frame(width: 140, height: 140)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
+        } else {
+            let angle = Double(state.steer / SimCar.maxSteer) * 120
+            Image(systemName: "steeringwheel")
+                .resizable().scaledToFit()
+                .frame(width: 130, height: 130)
+                .rotationEffect(.degrees(angle))
+                .padding(8)
+                .background(.ultraThinMaterial, in: Circle())
+                .contentShape(Circle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            engine?.inputs.wheel = Float(max(-1, min(1, value.translation.width / 80)))
+                        }
+                        .onEnded { _ in engine?.inputs.wheel = 0 }   // self-centring
+                )
+                .accessibilityLabel("Timoni: tërhiq majtas ose djathtas")
+        }
     }
 
     private var pedals: some View {
-        HStack(alignment: .bottom, spacing: 6) {
-            pedal("F", color: .gray, value: clutch ? 1 : 0, height: 80) { pressure in
-                clutch = pressure > 0
-                engine?.inputs.clutch = clutch
+        HStack(alignment: .bottom, spacing: 8) {
+            if state.transmission == .manual {
+                pedal("Friksion", color: .gray, value: clutch ? 1 : 0, height: 100) { pressure in
+                    clutch = pressure > 0
+                    engine?.inputs.clutch = clutch
+                }
             }
-            pedal("Fr", color: .red, value: brake, height: 80) { pressure in
+            pedal("Frena", color: .red, value: brake, height: 110) { pressure in
                 brake = pressure
                 engine?.inputs.brake = Float(pressure)
             }
-            pedal("Gaz", color: accent, value: gas, height: 104) { pressure in
+            pedal("Gaz", color: accent, value: gas, height: 140) { pressure in
                 gas = pressure
                 engine?.inputs.throttle = Float(pressure)
             }
         }
     }
 
-    /// Press and slide up for more pressure; release to let go.
+    /// Press to push the pedal; slide up for more, release to let go.
     private func pedal(_ title: String, color: Color, value: CGFloat, height: CGFloat,
                        onPressure: @escaping (CGFloat) -> Void) -> some View {
         ZStack(alignment: .bottom) {
-            RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.12))
-            RoundedRectangle(cornerRadius: 10).fill(color.opacity(0.85))
+            RoundedRectangle(cornerRadius: 14).fill(.ultraThinMaterial)
+            RoundedRectangle(cornerRadius: 14).fill(color.opacity(0.85))
                 .frame(height: height * max(value, 0.001))
-            Text(title).font(.system(size: 11, weight: .black)).padding(.bottom, 6)
+            Text(title).font(.system(size: 11, weight: .black)).padding(.bottom, 8)
         }
-        .frame(width: 40, height: height)
+        .frame(width: 62, height: height)
         .contentShape(Rectangle())
         .gesture(
             DragGesture(minimumDistance: 0)
                 .onChanged { drag in
                     let fromTop = drag.location.y / height
-                    onPressure(max(0.25, min(1, 1.15 - fromTop)))
+                    onPressure(max(0.35, min(1, 1.2 - fromTop)))
                 }
                 .onEnded { _ in onPressure(0) }
         )
-        .accessibilityLabel(title == "F" ? "Friksioni" : (title == "Fr" ? "Frena" : "Gazi"))
+        .accessibilityLabel(title)
     }
 
     private func indicatorButton(left: Bool) -> some View {
@@ -282,8 +340,8 @@ struct DrivingSimulatorView: View {
         } label: {
             Image(systemName: left ? "arrowtriangle.left.fill" : "arrowtriangle.right.fill")
                 .font(.system(size: 16, weight: .bold))
-                .frame(width: 52, height: 36)
-                .background(on ? Color.green : Color.white.opacity(0.12), in: Capsule())
+                .frame(width: 46, height: 40)
+                .background(on ? Color.green : Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
         }
         .accessibilityLabel(left ? "Sinjali majtas" : "Sinjali djathtas")
     }

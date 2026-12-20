@@ -34,6 +34,12 @@ struct SimMap: Decodable {
     let beach: [[[Float]]]
     /// Start position and heading (radians, 0 = north, clockwise positive).
     let spawn: [Float]
+    /// Trees: [x, z, kind] (kind 0 = palm, 1 = pine, 2 = round tree).
+    var trees: [[Float]]? = nil
+    /// Speed-limit signs: [x, z, km/h, heading of the traffic that reads it].
+    var speedSigns: [[Float]]? = nil
+    /// Stone walls (old town): polylines.
+    var walls: [[[Float]]]? = nil
 
     static func point(_ p: [Float]) -> SIMD2<Float> { SIMD2<Float>(p[0], p[1]) }
 

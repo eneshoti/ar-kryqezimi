@@ -2,6 +2,7 @@ import Foundation
 import RealityKit
 import UIKit
 import Combine
+import CoreMotion
 
 /// One broken rule during a drive, as in the practical driving test.
 struct SimViolation: Identifiable {
@@ -29,6 +30,9 @@ final class SimState: ObservableObject {
     @Published var rightIndicator = false
     @Published var steer: Float = 0
     @Published var mapName = ""
+    @Published var hint: String?
+    @Published var actualGear = 0
+    @Published var transmission: Transmission = .automatic
 
     var passed: Bool { score >= 80 && !violations.contains { $0.critical } }
 }
@@ -49,6 +53,29 @@ final class SimEngine {
     private var elapsed: Double = 0
     private var publishTimer: Double = 0
 
+    private let motion = CMMotionManager()
+    private var neutralTilt: Float?
+
+    /// Steering angle from the phone held like a wheel (landscape), measured against the pose at the start.
+    private var tilt: Float {
+        guard let g = motion.deviceMotion?.gravity else { return 0 }
+        let angle = Float(atan2(g.x, g.y))
+        guard let neutral = neutralTilt else { neutralTilt = angle; return 0 }
+        var d = angle - neutral
+        if d > .pi { d -= 2 * .pi }
+        if d < -.pi { d += 2 * .pi }
+        return -d
+    }
+
+    func recalibrateTilt() { neutralTilt = nil }
+
+    func setTransmission(_ mode: Transmission) {
+        inputs.transmission = mode
+        car.gear = mode == .automatic ? 1 : 0   // automatic starts in D, manual in neutral
+        if mode != .manual && !car.engineOn { inputs.startEngine = true }
+        DispatchQueue.main.async { self.state.transmission = mode }
+    }
+
     static let eyeHeight: Float = 1.2
     static let windowDistance: Float = 0.9
     static let windowSize = SIMD2<Float>(1.6, 0.85)
@@ -60,8 +87,10 @@ final class SimEngine {
         world = SimWorld.make(from: map)
         car.position = SIMD2<Float>(map.spawn[0], map.spawn[1])
         car.heading = map.spawn.count > 2 ? map.spawn[2] : 0
+        car.gear = 1   // automatic, D
         state.mapName = map.name
         buildRoadTables()
+        stopDirections = map.stops.map { s in map.nearestRoad(to: SimMap.point(s))?.direction ?? SIMD2<Float>(0, -1) }
         spawnTraffic()
         spawnWalkers()
     }
@@ -127,12 +156,19 @@ final class SimEngine {
         self.frame = frame
 
         holder.addChild(world)
+        if motion.isDeviceMotionAvailable && !motion.isDeviceMotionActive {
+            motion.deviceMotionUpdateInterval = 1.0 / 60
+            motion.startDeviceMotionUpdates()
+        }
+        neutralTilt = nil
+        if inputs.transmission != .manual { inputs.startEngine = true }
         openProgress = 0
         layoutPortal()
         DispatchQueue.main.async { self.state.portalOpen = true }
     }
 
     func closePortal() {
+        motion.stopDeviceMotionUpdates()
         anchor?.removeFromParent()
         anchor = nil
         state.portalOpen = false
@@ -161,11 +197,12 @@ final class SimEngine {
             layoutPortal()
         }
 
-        for event in car.step(dt: dt, input: inputs, tilt: cameraRoll) {
+        for event in car.step(dt: dt, input: inputs, tilt: tilt) {
             switch event {
             case .stalled: record("Motori u fik: friksioni u lëshua gabim", penalty: 2)
             case .grind: record("Ndërrim marshi pa friksion", penalty: 3)
             case .started: toast("Motori u ndez", error: false)
+            case .needFirstGear: toast("Për t'u nisur, vendos marshin 1", error: false)
             }
         }
 
@@ -190,6 +227,8 @@ final class SimEngine {
         let hit = map.nearestRoad(to: car.position)
         let kmh = Int(car.kmh.rounded())
         let gear = car.gear, rpm = car.rpm, engine = car.engineOn, steer = car.steer
+        let actual = car.actualGear
+        let hint = car.suggestion(inputs.transmission)
         let left = inputs.leftIndicator, right = inputs.rightIndicator
         let limit = hit.map { map.limit(of: $0.road) } ?? 50
         let name = hit.flatMap { map.roads[$0.road].name } ?? ""
@@ -204,6 +243,8 @@ final class SimEngine {
             if s.leftIndicator != left { s.leftIndicator = left }
             if s.rightIndicator != right { s.rightIndicator = right }
             s.steer = steer
+            if s.actualGear != actual { s.actualGear = actual }
+            if s.hint != hint { s.hint = hint }
         }
     }
 
@@ -242,6 +283,8 @@ final class SimEngine {
     private var overLimitTime: Float = 0
     private var wrongSideTime: Float = 0
     private var stopMinimum: [Int: Float] = [:]
+    /// Direction of the traffic that has to stop at each STOP sign (the road's drawing direction).
+    private var stopDirections: [SIMD2<Float>] = []
     private var turnSamples: [(distance: Float, heading: Float, left: Bool, right: Bool)] = []
     private var travelled: Float = 0
     private var ruleTick = 0
@@ -293,10 +336,17 @@ final class SimEngine {
             wrongSideTime = 0
         }
 
+        // One-way roads and the roundabout: never against the direction of travel.
+        if road.oneway && car.kmh > 5 && hit.distance < road.width / 2 + 0.5 {
+            let along = simd_dot(car.forward, hit.direction) * (car.speed >= 0 ? 1 : -1)
+            if along < -0.5 { record("Ngasje kundër drejtimit (rrugë njëkahëshe)", penalty: 20, critical: true, every: 10) }
+        }
+
         // STOP: the car must come to a full stop within 15 m before the sign.
         for (index, s) in map.stops.enumerated() {
             let d = simd_distance(p, SimMap.point(s))
-            if d < 18 {
+            let approaching = index < stopDirections.count && simd_dot(car.forward, stopDirections[index]) > 0.5
+            if d < 18 && approaching {
                 stopMinimum[index] = min(stopMinimum[index] ?? .infinity, car.kmh)
                 if d < 3, (stopMinimum[index] ?? 0) > 1.5, car.kmh > 2 {
                     record("Nuk ndalove plotësisht te shenja STOP", penalty: 20, critical: true, key: "stop\(index)", every: 15)

@@ -217,50 +217,115 @@ def right_side_inside(chain, ring):
 
 
 def demo():
-    """Ulcinj-inspired layout (NOT the real street plan): seafront boulevard above a long beach,
-    streets climbing the hill, a walled old town on the western headland, signs and crossings."""
-    random.seed(7)
-    roads, buildings = [], []
+    """Designed coastal town inspired by Ulcinj (not the real street plan). Built to teach:
+    seafront boulevard, a roundabout with give-way entries, a junction with traffic lights,
+    a school zone at 30 km/h, STOP at side streets, zebra crossings, a winding hill road to a walled old town."""
+    random.seed(11)
+    roads, buildings, trees, speed_signs = [], [], [], []
+
     def road(name, kind, pts, oneway=False, speed=None):
-        roads.append({'name': name, 'type': kind, 'width': ROAD_WIDTH[kind], 'oneway': oneway, 'maxspeed': speed, 'pts': pts})
-    road('Bulevardi Gjergj Kastrioti', 'primary', [[-420, 40], [-200, 30], [0, 25], [220, 35], [450, 60]], speed=50)
-    road('Rruga 26 Nëntori', 'secondary', [[-200, 30], [-210, -120], [-230, -260]], speed=40)
-    road('Rruga Hafiz Ali Ulqinaku', 'tertiary', [[0, 25], [10, -110], [30, -250]], speed=40)
-    road('Rruga e Plazhit', 'residential', [[220, 35], [230, -90], [250, -220]], speed=30)
-    road('Rruga e Kalasë', 'residential', [[-420, 40], [-440, -40], [-380, -120], [-210, -120]], speed=30)
-    road('Rruga Skënderbeu', 'residential', [[-210, -120], [10, -110], [230, -90]], speed=40)
-    road('Rruga e Pishave', 'residential', [[-230, -260], [30, -250], [250, -220]], speed=40)
-    # Buildings along the streets (white walls, terracotta roofs are applied in the app).
+        roads.append({'name': name, 'type': kind, 'width': ROAD_WIDTH[kind], 'oneway': oneway, 'maxspeed': speed,
+                      'pts': [[r1(x), r1(z)] for x, z in pts]})
+
+    def arc(cx, cz, r, a0, a1, n):
+        return [(cx + r * math.cos(a0 + (a1 - a0) * i / n), cz - r * math.sin(a0 + (a1 - a0) * i / n)) for i in range(n + 1)]
+
+    # Roundabout (counter-clockwise seen from above, as in right-hand traffic), radius 22 m.
+    R = 22
+    road('Rrethrrotullimi i Qendrës', 'secondary', arc(0, 0, R, 0, 2 * math.pi, 36), oneway=True, speed=30)
+    # Four arms.
+    # Arms are drawn TOWARD the roundabout, so their direction is the entry direction (give-way signs face it).
+    road('Rruga e Detit', 'secondary', [(0, 100), (0, 60), (0, R)], speed=40)
+    road('Rruga e Kalasë', 'secondary', [(-230, -480), (-150, -420), (-110, -330), (-30, -260), (0, -160), (0, -R)], speed=40)
+    road('Rruga Shkollës', 'tertiary', [(520, -40), (420, 0), (250, 0), (200, 0)], speed=40)
+    road('Rruga Shkollës · zonë shkolle', 'tertiary', [(200, 0), (40, 0)], speed=30)
+    road('Rruga Shkollës', 'tertiary', [(40, 0), (R, 0)], speed=40)
+    road('Rruga e Ullinjve', 'tertiary', [(-520, 100), (-450, 60), (-330, 10), (-160, 0), (-R, 0)], speed=50)
+    # Seafront boulevard.
+    road('Bulevardi i Plazhit', 'primary', [(-620, 100), (-300, 100), (0, 100), (300, 100), (620, 100)], speed=50)
+    # Cross street with traffic lights at (250, 0); meets the boulevard with a STOP.
+    road('Rruga e Tregut', 'residential', [(250, -260), (250, -120), (250, 0), (250, 100)], speed=40)
+    road('Rruga e Lisave', 'residential', [(-250, -200), (-250, 5)], speed=30)
+    road('Rruga e Parkut', 'residential', [(520, -40), (560, -200), (420, -260), (250, -260)], speed=40)
+    road('Rruga e Kodrës', 'residential', [(-520, 100), (-600, -60), (-560, -260), (-400, -360), (-230, -480)], speed=40)
+
+    # Speed signs (x, z, km/h, heading of readers: 0 north, +pi/2 east).
+    speed_signs += [[60, 5.5, 30, math.pi / 2], [200, -5.5, 30, -math.pi / 2],   # school zone both ways
+                    [-560, 106, 50, math.pi / 2], [5.5, -40, 40, 0], [-6, -180, 40, math.pi]]
+
+    # Buildings along the streets.
+    def line_of_houses(a, b, side, kind='town'):
+        ax, az = a; bx, bz = b
+        seg = math.hypot(bx - ax, bz - az)
+        dx, dz = (bx - ax) / seg, (bz - az) / seg
+        nx, nz = -dz * side, dx * side
+        s = 10
+        while s < seg - 10:
+            off = 9 + random.random() * 3
+            cx, cz = ax + dx * s + nx * off, az + dz * s + nz * off
+            w = 9 + random.random() * 7 if kind == 'town' else 18 + random.random() * 10
+            d = 8 + random.random() * 5 if kind == 'town' else 12 + random.random() * 4
+            h = random.choice([6.0, 7.5, 9.0, 10.5]) if kind == 'town' else random.choice([15.0, 18.0, 21.0])
+            ring = [(cx + dx * u + nx * v, cz + dz * u + nz * v) for u, v in [(-w / 2, 0), (w / 2, 0), (w / 2, d), (-w / 2, d)]]
+            buildings.append({'h': h, 'pts': [[r1(x), r1(z)] for x, z in ring]})
+            s += w + 4 + random.random() * 6
+
     for r in roads:
         pts = r['pts']
+        if r['oneway']:
+            continue
         for i in range(len(pts) - 1):
-            ax, az = pts[i]; bx, bz = pts[i + 1]
-            seg = math.hypot(bx - ax, bz - az); dx, dz = (bx - ax) / seg, (bz - az) / seg
-            nx, nz = -dz, dx
-            s = 12
-            while s < seg - 12:
-                for side in (-1, 1):
-                    if r['type'] == 'primary' and side == 1:
-                        continue   # seaward side of the boulevard stays open to the beach
-                    off = r['width'] / 2 + 6 + random.random() * 3
-                    cx, cz = ax + dx * s + nx * side * off, az + dz * s + nz * side * off
-                    w, d = 8 + random.random() * 6, 7 + random.random() * 5
-                    corners = [(-w / 2, 0), (w / 2, 0), (w / 2, d), (-w / 2, d)]
-                    ring = [[r1(cx + dx * u + nx * side * v), r1(cz + dz * u + nz * side * v)] for u, v in corners]
-                    buildings.append({'h': random.choice([6.0, 7.5, 9.0, 12.0]), 'pts': ring})
-                s += 16 + random.random() * 8
-    # Old town (Kalaja): dense small houses on the headland.
-    for k in range(40):
-        cx, cz = -470 + random.random() * 70, -10 - random.random() * 90
-        w = 5 + random.random() * 4
-        buildings.append({'h': random.choice([6.0, 7.5, 9.0]), 'pts': [[r1(cx), r1(cz)], [r1(cx + w), r1(cz)], [r1(cx + w), r1(cz + w)], [r1(cx), r1(cz + w)]]})
-    write({'name': 'Ulqin (hartë provë, jo rrugët e vërteta)', 'roads': roads, 'buildings': buildings,
-           'stops': [[-205, -112], [5, -100], [225, -80]], 'giveways': [[-215, 20]],
-           'signals': [[0, 25]], 'crossings': [[-100, 28], [120, 30], [10, -170]],
-           'sea': [[[-700, 110], [-500, 95], [-300, 80], [0, 75], [300, 90], [700, 120], [700, 700], [-700, 700]],
-                   [[-700, 60], [-520, 30], [-500, 95], [-700, 110]]],
-           'beach': [[[-300, 50], [0, 45], [300, 60], [300, 90], [0, 75], [-300, 80]]],
-           'spawn': [-300, 36, round(math.pi / 2, 3)]})
+            a, b = pts[i], pts[i + 1]
+            if math.hypot(b[0] - a[0], b[1] - a[1]) < 40:
+                continue
+            if r['type'] == 'primary':
+                line_of_houses(a, b, -1, 'hotel')        # hotels on the land side only
+            else:
+                line_of_houses(a, b, 1)
+                line_of_houses(a, b, -1)
+    # A school building by the school zone.
+    buildings.append({'h': 9.0, 'pts': [[70, -14], [170, -14], [170, -44], [70, -44]]})
+
+    # Old town on the hill: walls and tight houses.
+    cx, cz, wr = -260, -560, 70
+    wall = [[r1(cx + wr * math.cos(a)), r1(cz + wr * 0.8 * math.sin(a))] for a in [i * math.pi / 10 for i in range(21)]]
+    for k in range(45):
+        a = random.random() * 2 * math.pi; rr = random.random() * (wr - 15)
+        x, z = cx + rr * math.cos(a), cz + rr * 0.8 * math.sin(a)
+        s2 = 4 + random.random() * 4
+        buildings.append({'h': random.choice([6.0, 7.5, 9.0]), 'pts': [[r1(x), r1(z)], [r1(x + s2), r1(z)], [r1(x + s2), r1(z + s2)], [r1(x), r1(z + s2)]]})
+
+    # Trees: palms on the promenade, pines on the hill, round trees in town.
+    for x in range(-600, 620, 22):
+        trees.append([x, 118, 0])
+    for r in roads:
+        if r['name'] in ('Rruga e Kalasë', 'Rruga e Kodrës'):
+            pts = r['pts']
+            for i in range(len(pts) - 1):
+                (ax, az), (bx, bz) = pts[i], pts[i + 1]
+                seg = math.hypot(bx - ax, bz - az)
+                n = int(seg // 25)
+                for k in range(n):
+                    t2 = (k + 0.5) / max(n, 1)
+                    px, pz = ax + (bx - ax) * t2, az + (bz - az) * t2
+                    nx, nz = -(bz - az) / seg, (bx - ax) / seg
+                    side = 1 if k % 2 else -1
+                    trees.append([r1(px + nx * side * 10), r1(pz + nz * side * 10), 1])
+    for k in range(12):   # park in the roundabout
+        a = k * math.pi / 6
+        trees.append([r1(9 * math.cos(a)), r1(9 * math.sin(a)), 2])
+
+    entries = [(0, 30), (0, -30), (30, 0), (-30, 0)]
+    write({'name': 'Qyteti bregdetar · frymëzuar nga Ulqini', 'roads': roads, 'buildings': buildings,
+           'stops': [[250, 90], [-250, -5]],
+           'giveways': [[x, z] for x, z in entries],
+           'signals': [[244, -8], [256, 8], [242, 7], [258, -7]],
+           'crossings': [[100, 0], [-150, 100], [150, 100], [0, 60], [250, -60]],
+           'sea': [[[-900, 150], [900, 150], [900, 900], [-900, 900]]],
+           'beach': [[[-900, 124], [900, 124], [900, 150], [-900, 150]]],
+           'trees': trees, 'speedSigns': [[r1(a), r1(b), c, round(d, 3)] for a, b, c, d in speed_signs],
+           'walls': [wall],
+           'spawn': [-450, 102.3, round(math.pi / 2, 3)]})
 
 
 if __name__ == '__main__':

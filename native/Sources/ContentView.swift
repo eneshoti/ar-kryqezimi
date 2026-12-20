@@ -938,10 +938,6 @@ struct ContentView: View {
                            label: lesson.streetLevel ? "Dil nga kryqëzimi" : "Hyr në kryqëzim") {
                     lesson.toggleStreetLevel()
                 }
-                railButton(icon: "cube.transparent", active: lesson.occlusion,
-                           label: lesson.occlusion ? "Fik fshehjen pas objekteve reale" : "Ndiz fshehjen pas objekteve reale") {
-                    lesson.occlusion.toggle()
-                }
                 railButton(icon: "hand.raised.fill", active: lesson.handGestures,
                            label: lesson.handGestures ? "Fik gjestet me dorë" : "Ndiz gjestet me dorë") {
                     lesson.handGestures.toggle()

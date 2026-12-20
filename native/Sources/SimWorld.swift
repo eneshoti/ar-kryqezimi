@@ -129,6 +129,74 @@ enum SimWorld {
             place(light, at: SimMap.point(s), map: map, to: world)
         }
 
+        // Trees: trunks and crowns merged per material.
+        let trunks = MeshBatch(), palms = MeshBatch(), pines = MeshBatch(), rounds = MeshBatch()
+        for tree in map.trees ?? [] {
+            let x = tree[0], z = tree[1], kind = tree.count > 2 ? Int(tree[2]) : 2
+            func at(_ y: Float) -> float4x4 {
+                var m = matrix_identity_float4x4
+                m.columns.3 = SIMD4<Float>(x, y, z, 1)
+                return m
+            }
+            switch kind {
+            case 0:   // palm: tall thin trunk, flat wide crown
+                trunks.addBox(size: [0.35, 7, 0.35], transform: at(3.5))
+                for k in 0..<4 {
+                    var m = float4x4(simd_quatf(angle: Float(k) * .pi / 4, axis: [0, 1, 0]))
+                    m.columns.3 = SIMD4<Float>(x, 7.1, z, 1)
+                    palms.addBox(size: [5.2, 0.25, 0.9], transform: m)
+                }
+            case 1:   // pine: stacked narrowing boxes
+                trunks.addBox(size: [0.4, 3, 0.4], transform: at(1.5))
+                for (i, size) in [Float(3.6), 2.7, 1.8].enumerated() {
+                    pines.addBox(size: [size, 1.6, size], transform: at(3.2 + Float(i) * 1.4))
+                }
+            default:  // round tree
+                trunks.addBox(size: [0.4, 2.6, 0.4], transform: at(1.3))
+                rounds.addBox(size: [3.4, 3.0, 3.4], transform: at(4.0))
+                rounds.addBox(size: [2.4, 1.2, 2.4], transform: at(5.9))
+            }
+        }
+        if let e = trunks.makeEntity(material: mat(UIColor(red: 0.42, green: 0.30, blue: 0.20, alpha: 1))) { world.addChild(e) }
+        if let e = palms.makeEntity(material: mat(UIColor(red: 0.25, green: 0.55, blue: 0.22, alpha: 1))) { world.addChild(e) }
+        if let e = pines.makeEntity(material: mat(UIColor(red: 0.12, green: 0.36, blue: 0.20, alpha: 1))) { world.addChild(e) }
+        if let e = rounds.makeEntity(material: mat(UIColor(red: 0.30, green: 0.52, blue: 0.24, alpha: 1))) { world.addChild(e) }
+
+        // Old-town stone walls with battlements.
+        let stone = MeshBatch()
+        for wall in map.walls ?? [] {
+            let pts = wall.map(SimMap.point)
+            guard pts.count >= 2 else { continue }
+            for i in 0..<(pts.count - 1) {
+                let a = pts[i], b = pts[i + 1]
+                let len = simd_distance(a, b)
+                guard len > 0.1 else { continue }
+                let dir = (b - a) / len
+                var m = float4x4(IntersectionScene.orientation(heading: dir))
+                let mid = (a + b) / 2
+                m.columns.3 = SIMD4<Float>(mid.x, 2.5, mid.y, 1)
+                stone.addBox(size: [1.6, 5, len + 1.6], transform: m)
+                var s: Float = 1
+                while s < len - 1 {
+                    let p = a + dir * s
+                    var t = float4x4(IntersectionScene.orientation(heading: dir))
+                    t.columns.3 = SIMD4<Float>(p.x, 5.5, p.y, 1)
+                    stone.addBox(size: [1.6, 1, 1.2], transform: t)
+                    s += 2.4
+                }
+            }
+        }
+        if let e = stone.makeEntity(material: mat(UIColor(red: 0.74, green: 0.66, blue: 0.52, alpha: 1))) { world.addChild(e) }
+
+        // Speed-limit signs.
+        for sign in map.speedSigns ?? [] where sign.count >= 4 {
+            let entity = makeSpeedSign(Int(sign[2]))
+            entity.position = [sign[0], 0, sign[1]]
+            // Face the drivers who travel with heading sign[3] (0 = north, clockwise).
+            entity.orientation = IntersectionScene.orientation(heading: SIMD2<Float>(-sin(sign[3]), cos(sign[3])))
+            world.addChild(entity)
+        }
+
         // Sun.
         let sun = DirectionalLight()
         sun.light.intensity = 3200
@@ -242,6 +310,28 @@ enum SimWorld {
         // Face the drivers coming along the road direction (they look along +direction).
         entity.orientation = IntersectionScene.orientation(heading: -hit.direction)
         world.addChild(entity)
+    }
+
+    /// Round speed-limit sign (white disc, red ring, black number) on a pole, front toward -Z.
+    static func makeSpeedSign(_ kmh: Int) -> Entity {
+        let sign = Entity()
+        let pole = ModelEntity(mesh: .generateBox(size: [0.08, 2.4, 0.08]), materials: [mat(UIColor(white: 0.6, alpha: 1))])
+        pole.position = [0, 1.2, 0]
+        sign.addChild(pole)
+        let ring = ModelEntity(mesh: .generateSphere(radius: 0.42), materials: [UnlitMaterial(color: UIColor(red: 0.85, green: 0.1, blue: 0.1, alpha: 1))])
+        ring.scale = [1, 1, 0.06]
+        ring.position = [0, 2.7, -0.05]
+        sign.addChild(ring)
+        let disc = ModelEntity(mesh: .generateSphere(radius: 0.32), materials: [UnlitMaterial(color: .white)])
+        disc.scale = [1, 1, 0.06]
+        disc.position = [0, 2.7, -0.08]
+        sign.addChild(disc)
+        let mesh = MeshResource.generateText("\(kmh)", extrusionDepth: 0.01, font: .systemFont(ofSize: 0.3, weight: .heavy))
+        let text = ModelEntity(mesh: mesh, materials: [UnlitMaterial(color: .black)])
+        text.orientation = simd_quatf(angle: .pi, axis: [0, 1, 0])
+        text.position = [mesh.bounds.center.x, 2.7 - mesh.bounds.center.y, -0.11]
+        sign.addChild(text)
+        return sign
     }
 
     /// Real-size traffic light: pole and a three-lamp head whose lamps the simulator switches.

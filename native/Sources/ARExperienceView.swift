@@ -112,7 +112,16 @@ struct ARExperienceView: UIViewRepresentable {
         private var lastHintToken: UUID?
         private var lastAdjustToken: UUID?
         private var highlightedDriver: String?
-        private var signalEntity: Entity?
+        private var lastReplayToken: UUID?
+        private var lastStreetLevel = false
+        private var savedSceneTransform: Transform?
+        // Hand gestures
+        private let handTracker = HandGestureTracker()
+        private var handPose: HandGestureTracker.Pose = .none
+        private var handTarget: String?
+        private var handPoseSince = Date()
+        private var handCooldownUntil = Date.distantPast
+        private var handCursor: CAShapeLayer?
         private var framesAfterPlacement = -1
         var isTracingUpdates: Bool { framesAfterPlacement >= 0 }
         private let minimumSceneScale: Float = 0.25
@@ -182,6 +191,194 @@ struct ARExperienceView: UIViewRepresentable {
                 lastHintToken = lesson.hintToken
                 showHint(names: lesson.hintNames)
             }
+            if lastReplayToken != lesson.replayToken {
+                let first = lastReplayToken == nil
+                lastReplayToken = lesson.replayToken
+                if !first {
+                    Task { @MainActor [weak self] in self?.runReplay() }
+                }
+            }
+            if lastStreetLevel != lesson.streetLevel {
+                lastStreetLevel = lesson.streetLevel
+                setStreetLevel(lesson.streetLevel)
+            }
+            if !lesson.handGestures { hideHandCursor() }
+        }
+
+        // MARK: - Replay of the correct order
+
+        /// Puts everyone back and lets them go in the correct order, with the order numbers on top.
+        @MainActor
+        private func runReplay() {
+            guard let root = placedScene else { return }
+            let scenario = lesson.scenario
+            guard scenario != .overtaking else { return }
+            cancelLessonTasks()
+            scenario.apply(to: root)
+            root.findRecursively(named: "RouteArrows")?.isEnabled = false
+            badges.removeAll()
+            for name in rings.keys { setRing(name, .idle) }
+
+            let groups = Dictionary(grouping: scenario.participants, by: { $0.rank }).sorted { $0.key < $1.key }
+            lessonTasks.append(Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 700_000_000)
+                var order = 0
+                for (rank, members) in groups {
+                    guard !Task.isCancelled, let self else { return }
+                    for member in members {
+                        order += 1
+                        self.setRing(member.name, .accepted)
+                        if let host = root.findRecursively(named: member.name) {
+                            let badge = IntersectionScene.makeBadge(number: order)
+                            badge.position = [0, member.name.hasPrefix("Vehicle_") ? 0.14 : 0.13, 0]
+                            host.addChild(badge)
+                            self.badges[member.name] = badge
+                            if member.name.hasPrefix("Vehicle_") { SpatialSound.play("engine_drive", on: host, gain: -4) }
+                        }
+                        let name = member.name
+                        self.lessonTasks.append(Task { @MainActor in await scenario.depart(name, in: root) })
+                    }
+                    if rank == 0 && scenario == .trafficLights {
+                        self.lessonTasks.append(Task { @MainActor in await scenario.changeSignals(in: root) })
+                    }
+                    let wait = (members.map { $0.clearDelay }.max() ?? 1.9) + 0.5
+                    try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+                }
+            })
+        }
+
+        // MARK: - Consequence of a wrong choice
+
+        /// The wrongly chosen vehicle pulls into the junction, the one with priority does too, both brake hard
+        /// with a horn, then roll back. A near miss is remembered far better than a red ring.
+        @MainActor
+        private func nearMiss(wrong: String, in root: Entity) {
+            let blocker = lesson.nextNames().first { $0.hasPrefix("Vehicle_") }
+            lurch(wrong, distance: 0.075, in: root)
+            if let blocker {
+                lurch(blocker, distance: 0.05, in: root)
+                setRing(blocker, .hint)
+            }
+            let hornSource = root.findRecursively(named: blocker ?? wrong)
+            lessonTasks.append(Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 380_000_000)
+                SpatialSound.play("horn", on: hornSource)
+                UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+            })
+            lessonTasks.append(Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 1_700_000_000)
+                guard !Task.isCancelled, let self else { return }
+                if self.ringModes[wrong] == .wrong { self.setRing(wrong, .idle) }
+                if let blocker, self.ringModes[blocker] == .hint { self.setRing(blocker, .idle) }
+            })
+        }
+
+        @MainActor
+        private func lurch(_ name: String, distance: Float, in root: Entity) {
+            guard let spec = IntersectionScene.spec(named: name),
+                  let entity = root.findRecursively(named: name), let parent = entity.parent else { return }
+            var home = entity.transform
+            home.translation = spec.waitPosition
+            home.rotation = IntersectionScene.orientation(heading: spec.heading)
+            var out = home
+            out.translation += SIMD3<Float>(spec.heading.x, 0, spec.heading.y) * distance
+            entity.move(to: out, relativeTo: parent, duration: 0.42, timingFunction: .easeIn)
+            lessonTasks.append(Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 1_050_000_000)
+                guard !Task.isCancelled else { return }
+                entity.move(to: home, relativeTo: parent, duration: 0.8, timingFunction: .easeInOut)
+            })
+        }
+
+        // MARK: - "Hyr në kryqëzim" (street level)
+
+        /// Grows the scene around the user so they stand on the south-west pavement looking into the junction.
+        private func setStreetLevel(_ on: Bool) {
+            guard let scene = placedScene, let anchor = placedAnchor, let arView else { return }
+            if on {
+                savedSceneTransform = scene.transform
+                let scale: Float = 6
+                let camera = arView.cameraTransform
+                let cameraLocal = anchor.convert(position: camera.translation, from: nil)
+                let column = camera.matrix.columns.2
+                let forward = anchor.convert(direction: SIMD3<Float>(-column.x, -column.y, -column.z), from: nil)
+                let viewer = SIMD3<Float>(-0.24, 0, 0.27)
+                let toCentre = -viewer
+                let theta = atan2(forward.x, forward.z) - atan2(toCentre.x, toCentre.z)
+                let rotation = simd_quatf(angle: theta, axis: [0, 1, 0])
+                let floor = SIMD3<Float>(cameraLocal.x, 0, cameraLocal.z)
+                let target = Transform(scale: SIMD3<Float>(repeating: scale), rotation: rotation,
+                                       translation: floor - rotation.act(viewer * scale))
+                scene.move(to: target, relativeTo: anchor, duration: 1.4, timingFunction: .easeInOut)
+            } else if let saved = savedSceneTransform {
+                scene.move(to: saved, relativeTo: anchor, duration: 1.2, timingFunction: .easeInOut)
+                savedSceneTransform = nil
+            }
+        }
+
+        // MARK: - Hand gestures
+
+        private func handleHand(_ reading: HandGestureTracker.Reading) {
+            guard lesson.handGestures, placedScene != nil else { hideHandCursor(); return }
+            let now = Date()
+            var target: String?
+            if reading.pose == .pointing, let tip = reading.indexTip { target = lessonTargetName(at: tip) }
+
+            if reading.pose != handPose || target != handTarget {
+                handPose = reading.pose
+                handTarget = target
+                handPoseSince = now
+            }
+            let held = now.timeIntervalSince(handPoseSince)
+            let cooling = now < handCooldownUntil
+
+            switch reading.pose {
+            case .openPalm:
+                drawHandCursor(at: reading.indexTip, progress: cooling ? 0 : min(held / 0.9, 1), palm: true)
+                if !cooling && held >= 0.9 && lesson.phase != .scanning {
+                    handCooldownUntil = now.addingTimeInterval(1.6)
+                    handPoseSince = now
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    lesson.requestAdvance()
+                }
+            case .pointing:
+                drawHandCursor(at: reading.indexTip, progress: (cooling || target == nil) ? 0 : min(held / 0.6, 1), palm: false)
+                if !cooling, let target, held >= 0.6, lesson.phase == .answering {
+                    handCooldownUntil = now.addingTimeInterval(1.0)
+                    handPoseSince = now
+                    Task { @MainActor [weak self] in self?.processTap(on: target) }
+                }
+            case .none:
+                hideHandCursor()
+            }
+        }
+
+        private func drawHandCursor(at point: CGPoint?, progress: Double, palm: Bool) {
+            guard let arView, let point else { hideHandCursor(); return }
+            let layer: CAShapeLayer
+            if let existing = handCursor {
+                layer = existing
+            } else {
+                layer = CAShapeLayer()
+                layer.fillColor = UIColor.white.withAlphaComponent(0.18).cgColor
+                layer.lineWidth = 4
+                layer.lineCap = .round
+                arView.layer.addSublayer(layer)
+                handCursor = layer
+            }
+            let radius: CGFloat = palm ? 30 : 20
+            let path = UIBezierPath(arcCenter: point, radius: radius, startAngle: -.pi / 2,
+                                    endAngle: -.pi / 2 + CGFloat(max(progress, 0.02)) * 2 * .pi, clockwise: true)
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            layer.strokeColor = (palm ? UIColor.white : UIColor(red: 0.23, green: 0.82, blue: 0.66, alpha: 1)).cgColor
+            layer.path = path.cgPath
+            layer.isHidden = false
+            CATransaction.commit()
+        }
+
+        private func hideHandCursor() {
+            handCursor?.isHidden = true
         }
 
         private func cancelLessonTasks() {
@@ -263,8 +460,6 @@ struct ARExperienceView: UIViewRepresentable {
             let trace = framesAfterPlacement >= 1 && framesAfterPlacement <= 3
             if trace { CrashTrail.mark("tick: driver") }
             driver.mirror(host: arView, sceneRoot: placedScene)
-            if trace { CrashTrail.mark("tick: sinjali") }
-            updateOvertakeSignal(camera: arView.cameraTransform.translation)
             if trace { CrashTrail.mark("tick: badges/rings") }
 
             let camera = arView.cameraTransform.translation
@@ -294,24 +489,6 @@ struct ARExperienceView: UIViewRepresentable {
             }
         }
 
-        /// KALO (green) / PRIT (red) sign above the learner's car in the overtaking lesson, facing the viewer.
-        private func updateOvertakeSignal(camera: SIMD3<Float>) {
-            guard let root = placedScene else { return }
-            guard lesson.scenario == .overtaking else { signalEntity?.isEnabled = false; return }
-            if signalEntity == nil || signalEntity?.parent == nil {
-                signalEntity = root.findRecursively(named: "OvertakeSignal")
-            }
-            guard let signal = signalEntity else { return }
-            let answering = lesson.phase == .answering && !lesson.accepted.contains("Vehicle_Overtake")
-            signal.isEnabled = answering
-            guard answering else { return }
-            let safe = overtake.isSafeNow()
-            signal.findRecursively(named: "OvertakeGo")?.isEnabled = safe
-            signal.findRecursively(named: "OvertakeWait")?.isEnabled = !safe
-            let position = signal.position(relativeTo: nil)
-            signal.look(at: position + (position - camera), from: position, relativeTo: nil)
-        }
-
         // MARK: - Tapping a vehicle or pedestrian
 
         private func lessonTargetName(at point: CGPoint) -> String? {
@@ -339,7 +516,7 @@ struct ARExperienceView: UIViewRepresentable {
                !lesson.accepted.contains(name), !overtake.isSafeNow() {
                 lesson.registerMistake("Korsia përballë nuk është e lirë për gjithë manovrën. Prit të kalojë automjeti që vjen.")
                 UINotificationFeedbackGenerator().notificationOccurred(.error)
-                SoundManager.shared.play("horn")
+                SpatialSound.play("horn", on: root.findRecursively(named: "Oncoming_0"))
                 setRing(name, .wrong)
                 if let entity = root.findRecursively(named: name) { shake(entity) }
                 lessonTasks.append(Task { @MainActor [weak self] in
@@ -360,20 +537,25 @@ struct ARExperienceView: UIViewRepresentable {
 
             case .wrong:
                 UINotificationFeedbackGenerator().notificationOccurred(.error)
-                SoundManager.shared.play("horn_short")
                 setRing(name, .wrong)
-                if let entity = root.findRecursively(named: name) { shake(entity) }
-                let task = Task { @MainActor [weak self] in
-                    try? await Task.sleep(nanoseconds: 900_000_000)
-                    guard !Task.isCancelled, let self, self.ringModes[name] == .wrong else { return }
-                    self.setRing(name, .idle)
+                if name.hasPrefix("Vehicle_") {
+                    nearMiss(wrong: name, in: root)
+                } else {
+                    SpatialSound.play("horn_short", on: root.findRecursively(named: name))
+                    if let entity = root.findRecursively(named: name) { shake(entity) }
+                    let task = Task { @MainActor [weak self] in
+                        try? await Task.sleep(nanoseconds: 900_000_000)
+                        guard !Task.isCancelled, let self, self.ringModes[name] == .wrong else { return }
+                        self.setRing(name, .idle)
+                    }
+                    lessonTasks.append(task)
                 }
-                lessonTasks.append(task)
 
             case .accepted(let order, let completedRank, let isLast):
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                 SoundManager.shared.play("tap_ok")
-                if name.hasPrefix("Vehicle_") { SoundManager.shared.play("engine_drive", volume: 0.5) }
+                if name.hasPrefix("Vehicle_") { SpatialSound.play("engine_drive", on: root.findRecursively(named: name), gain: -4) }
+                root.findRecursively(named: "Route_\(name)")?.isEnabled = false
                 setRing(name, .accepted)
                 if scenario == .overtaking { overtake.freeze() }
 
@@ -445,6 +627,12 @@ struct ARExperienceView: UIViewRepresentable {
         }
 
         func session(_ session: ARSession, didUpdate frame: ARFrame) {
+            if lesson.handGestures, placedScene != nil, let arView {
+                let orientation = arView.window?.windowScene?.interfaceOrientation ?? .portrait
+                handTracker.process(frame: frame, viewSize: arView.bounds.size, orientation: orientation) { [weak self] reading in
+                    self?.handleHand(reading)
+                }
+            }
             let hasDepthFrame = frame.smoothedSceneDepth != nil || frame.sceneDepth != nil
             if hasDepthFrame {
                 depthFrameStore.update(from: frame)
@@ -593,7 +781,7 @@ struct ARExperienceView: UIViewRepresentable {
 
         /// Applies one button command from the adjust panel to the placed scene (camera-relative moves).
         func applyAdjust(_ command: AdjustCommand) {
-            guard let placedScene, let arView else { return }
+            guard let placedScene, let arView, !lesson.streetLevel else { return }
             let cam = arView.cameraTransform.matrix
             var forward = SIMD3<Float>(-cam.columns.2.x, 0, -cam.columns.2.z)
             if simd_length(forward) < 0.001 { forward = [0, 0, -1] }
@@ -629,6 +817,9 @@ struct ARExperienceView: UIViewRepresentable {
         }
 
         func removePlacedScene() {
+            savedSceneTransform = nil
+            lastStreetLevel = false
+            hideHandCursor()
             driver.hide()
             lastDriverName = nil
             overtake.stop()

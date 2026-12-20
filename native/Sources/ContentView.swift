@@ -460,9 +460,7 @@ struct ContentView: View {
     }
 
     private func nextLesson() {
-        let all = ARScenario.allCases
-        guard let index = all.firstIndex(of: lesson.scenario) else { return }
-        lesson.select(all[(index + 1) % all.count])
+        lesson.advance()
     }
 
     private var arExperience: some View {
@@ -492,10 +490,15 @@ struct ContentView: View {
             VStack(spacing: 10) {
                 arTopBar
                 if showAdjust && isPlaced { arAdjustCard }
+                if isPlaced { arToolRail }
                 Spacer()
                 if lesson.phase == .scanning { arScanCoach }
+                if lesson.handGestures && isPlaced && lesson.phase != .scanning { handGestureHint }
                 arPanel
             }
+        }
+        .onChange(of: lesson.advanceToken) { _, _ in
+            lesson.advance()
         }
         .onAppear {
             isPlaced = false
@@ -520,17 +523,27 @@ struct ContentView: View {
                 .accessibilityLabel("Mbyll AR")
                 Spacer()
                 Menu {
-                    ForEach(ARScenario.allCases) { scenario in
+                    Section("Mësime") {
+                        ForEach(ARScenario.allCases) { scenario in
+                            Button {
+                                lesson.select(scenario)
+                            } label: {
+                                let index = ARScenario.allCases.firstIndex(of: scenario) ?? 0
+                                Label(scenario.rawValue, systemImage: completedScenarioIndexes.contains(index) ? "checkmark.circle.fill" : "circle")
+                            }
+                        }
+                    }
+                    Section("Provim") {
                         Button {
-                            lesson.select(scenario)
+                            lesson.startExam()
                         } label: {
-                            let index = ARScenario.allCases.firstIndex(of: scenario) ?? 0
-                            Label(scenario.rawValue, systemImage: completedScenarioIndexes.contains(index) ? "checkmark.circle.fill" : "circle")
+                            Label("Fillo provimin (5 pyetje)", systemImage: "graduationcap.fill")
                         }
                     }
                 } label: {
                     HStack(spacing: 6) {
-                        Text(lesson.scenario.rawValue).font(.system(size: 12, weight: .bold))
+                        Text(lesson.isExam ? "Provim \(min(lesson.examIndex + 1, lesson.examItems.count))/\(lesson.examItems.count)" : lesson.scenario.rawValue)
+                            .font(.system(size: 12, weight: .bold))
                         Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
                     }
                     .padding(.horizontal, 14)
@@ -670,7 +683,11 @@ struct ContentView: View {
             case .answering:
                 arAnsweringPanel
             case .finished:
-                arResultPanel
+                if lesson.isExam && lesson.examFinished {
+                    arExamSummary
+                } else {
+                    arResultPanel
+                }
             }
         }
         .padding(16)
@@ -685,7 +702,9 @@ struct ContentView: View {
     private var arAnsweringPanel: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("HAPI \(min(lesson.accepted.count + 1, lesson.total)) NGA \(lesson.total) · \(lesson.scenario.rawValue.uppercased())")
+                Text(lesson.isExam
+                     ? "PROVIM · PYETJA \(lesson.examIndex + 1) NGA \(lesson.examItems.count) · \(lesson.scenario.rawValue.uppercased())"
+                     : "HAPI \(min(lesson.accepted.count + 1, lesson.total)) NGA \(lesson.total) · \(lesson.scenario.rawValue.uppercased())")
                     .font(.system(size: 9, weight: .black))
                     .tracking(1.3)
                     .foregroundStyle(accent)
@@ -697,10 +716,12 @@ struct ContentView: View {
             Text(lesson.scenario.prompt)
                 .font(.system(size: 14, weight: .semibold))
                 .fixedSize(horizontal: false, vertical: true)
-            Text(lesson.scenario.rule)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(accent)
-                .fixedSize(horizontal: false, vertical: true)
+            if !lesson.isExam {
+                Text(lesson.scenario.rule)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(accent)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             HStack(spacing: 8) {
                 ForEach(0..<lesson.total, id: \.self) { index in
@@ -727,8 +748,10 @@ struct ContentView: View {
             }
 
             HStack(spacing: 10) {
-                arSecondaryButton("Ndihmë", icon: "lightbulb.fill") { lesson.requestHint() }
-                arSecondaryButton("Nga e para", icon: "arrow.counterclockwise") { lesson.restart() }
+                if !lesson.isExam {
+                    arSecondaryButton("Ndihmë", icon: "lightbulb.fill") { lesson.requestHint() }
+                    arSecondaryButton("Nga e para", icon: "arrow.counterclockwise") { lesson.restart() }
+                }
                 arSecondaryButton(lesson.driverView == nil ? "Shoferi" : "Mbyll", icon: "steeringwheel") {
                     lesson.cycleDriverView()
                 }
@@ -748,7 +771,7 @@ struct ContentView: View {
                         .foregroundStyle(index <= lesson.stars ? Color.yellow : Color.white.opacity(0.3))
                 }
                 Spacer()
-                Text(lesson.stars == 3 ? "Perfekt!" : (lesson.stars == 2 ? "Mirë!" : "Provo për më shumë yje"))
+                Text(lesson.stars == 3 ? "Perfekt!" : (lesson.stars == 2 ? "Mirë!" : (lesson.stars == 1 ? "Provo për më shumë yje" : "Gabim")))
                     .font(.system(size: 14, weight: .bold, design: .rounded))
             }
             Text("Pse kështu?")
@@ -760,9 +783,16 @@ struct ContentView: View {
                 .foregroundStyle(.white.opacity(0.85))
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 10) {
-                arSecondaryButton("Provo sërish", icon: "arrow.counterclockwise") { lesson.restart() }
+                if lesson.scenario != .overtaking {
+                    arSecondaryButton("Shiko radhën", icon: "play.fill") { lesson.requestReplay() }
+                }
+                if !lesson.isExam {
+                    arSecondaryButton("Provo", icon: "arrow.counterclockwise") { lesson.restart() }
+                }
                 Button { nextLesson() } label: {
-                    Label("Mësimi tjetër", systemImage: "arrow.right")
+                    Label(lesson.isExam
+                          ? (lesson.examIndex + 1 < lesson.examItems.count ? "Pyetja tjetër" : "Rezultati")
+                          : "Tjetri", systemImage: "arrow.right")
                         .font(.system(size: 12, weight: .bold))
                         .padding(.horizontal, 16)
                         .padding(.vertical, 11)
@@ -772,6 +802,93 @@ struct ContentView: View {
                 Spacer()
             }
         }
+    }
+
+    private var arExamSummary: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Image(systemName: lesson.examPassed ? "checkmark.seal.fill" : "xmark.seal.fill")
+                    .font(.system(size: 26))
+                    .foregroundStyle(lesson.examPassed ? Color.green : Color.orange)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(lesson.examPassed ? "Provimi u kalua" : "Provimi nuk u kalua")
+                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                    Text("\(lesson.examScore) nga \(lesson.examMaxScore) pikë · kufiri 80%")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.75))
+                }
+                Spacer()
+            }
+            ForEach(lesson.examResults) { result in
+                HStack {
+                    Text(result.scenario.rawValue).font(.system(size: 12, weight: .semibold))
+                    Spacer()
+                    Text(result.mistakes == 0 ? "pa gabime" : "\(result.mistakes) gabime")
+                        .font(.system(size: 11))
+                        .foregroundStyle(result.mistakes == 0 ? Color.green : Color.orange)
+                    HStack(spacing: 2) {
+                        ForEach(1...3, id: \.self) { index in
+                            Image(systemName: index <= result.stars ? "star.fill" : "star")
+                                .font(.system(size: 10))
+                                .foregroundStyle(index <= result.stars ? Color.yellow : Color.white.opacity(0.3))
+                        }
+                    }
+                }
+            }
+            HStack(spacing: 10) {
+                arSecondaryButton("Provo prapë", icon: "arrow.counterclockwise") { lesson.startExam() }
+                Button { lesson.endExam() } label: {
+                    Label("Mbyll provimin", systemImage: "xmark")
+                        .font(.system(size: 12, weight: .bold))
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 11)
+                        .background(accent, in: Capsule())
+                        .foregroundStyle(ink)
+                }
+                Spacer()
+            }
+        }
+    }
+
+    /// Right-hand tool rail: street level and hand gestures.
+    private var arToolRail: some View {
+        HStack {
+            Spacer()
+            VStack(spacing: 8) {
+                railButton(icon: "figure.walk", active: lesson.streetLevel,
+                           label: lesson.streetLevel ? "Dil nga kryqëzimi" : "Hyr në kryqëzim") {
+                    lesson.toggleStreetLevel()
+                }
+                railButton(icon: "hand.raised.fill", active: lesson.handGestures,
+                           label: lesson.handGestures ? "Fik gjestet me dorë" : "Ndiz gjestet me dorë") {
+                    lesson.handGestures.toggle()
+                }
+            }
+        }
+        .padding(.horizontal, 18)
+    }
+
+    private func railButton(icon: String, active: Bool, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 15, weight: .bold))
+                .frame(width: 44, height: 44)
+                .foregroundStyle(active ? ink : .white)
+                .background(active ? AnyShapeStyle(accent) : AnyShapeStyle(Material.ultraThinMaterial), in: Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
+    private var handGestureHint: some View {
+        HStack(spacing: 14) {
+            Label("Pëllëmbë e hapur = tjetri", systemImage: "hand.raised.fill")
+            Label("Gisht mbi makinë = zgjidh", systemImage: "hand.point.up.left.fill")
+        }
+        .font(.system(size: 10, weight: .semibold))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .background(.ultraThinMaterial, in: Capsule())
     }
 
     private func arSecondaryButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {

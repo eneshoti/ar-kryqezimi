@@ -37,6 +37,80 @@ final class LessonSession: ObservableObject {
     @Published private(set) var adjust: AdjustCommand?
     @Published private(set) var adjustToken = UUID()
 
+    /// Replays the correct order after a lesson ("Shiko radhën").
+    @Published private(set) var replayToken = UUID()
+    /// "Hyr në kryqëzim": the scene grows around the user, who stands on the pavement.
+    @Published private(set) var streetLevel = false
+    /// Hand gestures in front of the camera (Vision hand pose).
+    @Published var handGestures = false
+    /// Asks the UI to go to the next lesson (sent by a hand gesture).
+    @Published private(set) var advanceToken = UUID()
+
+    // MARK: - Exam
+
+    struct ExamResult: Identifiable {
+        let id = UUID()
+        let scenario: ARScenario
+        let stars: Int
+        let mistakes: Int
+    }
+
+    /// Lessons of the running exam; empty when practising.
+    @Published private(set) var examItems: [ARScenario] = []
+    @Published private(set) var examIndex = 0
+    @Published private(set) var examResults: [ExamResult] = []
+    @Published private(set) var examFinished = false
+
+    var isExam: Bool { !examItems.isEmpty }
+    var examScore: Int { examResults.reduce(0) { $0 + $1.stars } }
+    var examMaxScore: Int { examItems.count * 3 }
+    var examPassed: Bool { examMaxScore > 0 && Double(examScore) / Double(examMaxScore) >= 0.8 }
+
+    func startExam() {
+        examItems = Array(ARScenario.allCases.shuffled().prefix(5))
+        examIndex = 0
+        examResults = []
+        examFinished = false
+        scenario = examItems[0]
+        resetProgress()
+    }
+
+    func endExam() {
+        examItems = []
+        examResults = []
+        examFinished = false
+        resetProgress()
+    }
+
+    /// Next lesson in practice, next question in an exam, or the exam summary after the last one.
+    func advance() {
+        if isExam {
+            if examFinished {
+                endExam()
+            } else if examIndex + 1 < examItems.count {
+                examIndex += 1
+                scenario = examItems[examIndex]
+                resetProgress()
+            } else {
+                examFinished = true
+            }
+            return
+        }
+        let all = ARScenario.allCases
+        let index = all.firstIndex(of: scenario) ?? 0
+        scenario = all[(index + 1) % all.count]
+        resetProgress()
+    }
+
+    func requestAdvance() { advanceToken = UUID() }
+
+    func requestReplay() {
+        guard phase == .finished, scenario != .overtaking else { return }
+        replayToken = UUID()
+    }
+
+    func toggleStreetLevel() { streetLevel.toggle() }
+
     func sendAdjust(_ command: AdjustCommand) {
         adjust = command
         adjustToken = UUID()
@@ -53,12 +127,16 @@ final class LessonSession: ObservableObject {
     // MARK: - Lifecycle
 
     func select(_ newScenario: ARScenario) {
+        examItems = []
+        examResults = []
+        examFinished = false
         scenario = newScenario
         resetProgress()
     }
 
     func setPlaced(_ placed: Bool) {
         isPlaced = placed
+        streetLevel = false
         resetProgress()
     }
 
@@ -78,6 +156,8 @@ final class LessonSession: ObservableObject {
     }
 
     private func resetProgress() {
+        // A new situation every time: the same rule seen from another side (not for overtaking).
+        ARScenario.variant = scenario == .overtaking ? 0 : Int.random(in: 0..<4)
         driverView = nil
         accepted = []
         mistakes = 0
@@ -148,7 +228,7 @@ final class LessonSession: ObservableObject {
     }
 
     func requestHint() {
-        guard phase == .answering else { return }
+        guard phase == .answering, !isExam else { return }
         hintsUsed += 1
         if scenario == .overtaking {
             hintNames = []
@@ -165,11 +245,15 @@ final class LessonSession: ObservableObject {
 
     func showResult() {
         guard phase == .answering else { return }
-        stars = max(1, 3 - mistakes - (hintsUsed > 0 ? 1 : 0))
+        // Exam is strict: one mistake costs two stars.
+        stars = isExam ? max(0, 3 - 2 * mistakes) : max(1, 3 - mistakes - (hintsUsed > 0 ? 1 : 0))
         phase = .finished
         message = scenario.explanation
+        if isExam {
+            examResults.append(ExamResult(scenario: scenario, stars: stars, mistakes: mistakes))
+        }
         messageIsError = false
-        onFinished?(scenario, stars)
+        if !isExam { onFinished?(scenario, stars) }
     }
 }
 

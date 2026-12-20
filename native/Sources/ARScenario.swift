@@ -1,5 +1,6 @@
 import Foundation
 import RealityKit
+import UIKit
 
 /// The five interactive lessons. In every lesson the learner taps the vehicles (and pedestrians)
 /// in the order in which they may pass through the intersection.
@@ -26,7 +27,42 @@ enum ARScenario: String, CaseIterable, Identifiable {
     private static let vehicleClear = 1.9
     private static let pedestrianClear = 4.4
 
+    // MARK: - Variants (the same rule, a different situation)
+
+    /// The whole situation is rotated by `variant` × 90° around the junction, so each role is played by a
+    /// different vehicle from a different side. Memorising "the truck goes first" no longer works.
+    /// Set by LessonSession on every reset (0 for the overtaking lesson).
+    static var variant = 0
+
+    static var variantRotation: simd_quatf {
+        simd_quatf(angle: Float(variant) * .pi / 2, axis: [0, 1, 0])
+    }
+
+    /// Physical vehicle that plays the role written as `name` in the base lesson.
+    static func mapped(_ name: String) -> String {
+        guard variant != 0, let spec = IntersectionScene.spec(named: name) else { return name }
+        let h = variantRotation.act(SIMD3<Float>(spec.heading.x, 0, spec.heading.y))
+        return IntersectionScene.vehicleSpecs.first {
+            abs($0.heading.x - h.x) < 0.1 && abs($0.heading.y - h.z) < 0.1
+        }?.name ?? name
+    }
+
+    private static let signalVehicles = ["N": "Vehicle_North", "S": "Vehicle_South", "W": "Vehicle_West", "E": "Vehicle_East"]
+
+    /// Signal id (N, S, W, E) of the approach that plays the role of `id` in the base lesson.
+    static func mappedSignal(_ id: String) -> String {
+        guard let vehicle = signalVehicles[id] else { return id }
+        let physical = mapped(vehicle)
+        return signalVehicles.first { $0.value == physical }?.key ?? id
+    }
+
     var participants: [Participant] {
+        baseParticipants.map {
+            Participant(name: ARScenario.mapped($0.name), rank: $0.rank, reason: $0.reason, clearDelay: $0.clearDelay)
+        }
+    }
+
+    private var baseParticipants: [Participant] {
         let car = ARScenario.vehicleClear
         let walk = ARScenario.pedestrianClear
         switch self {
@@ -84,7 +120,7 @@ enum ARScenario: String, CaseIterable, Identifiable {
         case .stop: return "Njëri automjet ka shenjën STOP. Prek automjetet sipas radhës së kalimit."
         case .pedestrians: return "Prek këmbësorët dhe automjetet sipas radhës së kalimit."
         case .trafficLights: return "Shiko semaforët. Prek automjetet sipas radhës së kalimit."
-        case .overtaking: return "Prek makinën tënde (me kornizë) kur tabela mbi të tregon KALO."
+        case .overtaking: return "Prek makinën tënde (me kornizë) në momentin kur parakalimi është i sigurt. Vlerëso vetë trafikun përballë."
         }
     }
 
@@ -179,6 +215,9 @@ enum ARScenario: String, CaseIterable, Identifiable {
             person.findRecursively(named: "TapRing")?.isEnabled = false
         }
 
+        // Signs and crossing pedestrians live under one pivot that turns with the variant.
+        root.findRecursively(named: "LessonPivot")?.orientation = ARScenario.variantRotation
+
         root.allDescendants().filter { $0.name == "StopSign" }.forEach { $0.isEnabled = (self == .stop) }
         root.allDescendants().filter { $0.name == "PrioritySign" }.forEach { $0.isEnabled = (self == .stop) }
 
@@ -186,13 +225,84 @@ enum ARScenario: String, CaseIterable, Identifiable {
         for id in ["N", "S", "W", "E"] {
             guard let signal = root.findRecursively(named: "TrafficSignal_\(id)") else { continue }
             signal.isEnabled = (self == .trafficLights)
-            setLamp(on: signal, to: (id == "N" || id == "S") ? "SignalGreen" : "SignalRed")
+            let greens: Set<String> = [ARScenario.mappedSignal("N"), ARScenario.mappedSignal("S")]
+            setLamp(on: signal, to: greens.contains(id) ? "SignalGreen" : "SignalRed")
         }
+
+        root.findRecursively(named: "RouteArrows")?.removeFromParent()
+        if self != .overtaking {
+            root.addChild(makeRouteArrows())
+        }
+    }
+
+    // MARK: - Route arrows (where each road user wants to go, like the pictures in the driving test)
+
+    private static let arrowY: Float = 0.0079
+
+    private func routePoints(for name: String) -> [SIMD3<Float>] {
+        let y = ARScenario.arrowY
+        if name.hasPrefix("Pedestrian_") {
+            let base: [SIMD3<Float>] = name == "Pedestrian_A"
+                ? [[-0.17, y, -0.15], [-0.17, y, 0.15]]
+                : [[-0.19, y, 0.15], [-0.19, y, -0.15]]
+            return base.map { ARScenario.variantRotation.act($0) }
+        }
+        guard let spec = IntersectionScene.spec(named: name) else { return [] }
+        let forward = SIMD3<Float>(spec.heading.x, 0, spec.heading.y)
+        var start = spec.waitPosition + forward * (spec.length / 2 + 0.012)
+        start.y = y
+        if self == .leftTurn && name == ARScenario.mapped("Vehicle_West") {
+            return [start] + ARScenario.leftTurnPath().prefix(3).map { SIMD3<Float>($0.0.x, y, $0.0.z) }
+                + [ARScenario.variantRotation.act(SIMD3<Float>(IntersectionScene.laneOffset, y, -0.30))]
+        }
+        return [start, start + forward * 0.34]
+    }
+
+    func makeRouteArrows() -> Entity {
+        let container = Entity()
+        container.name = "RouteArrows"
+        for participant in participants {
+            let points = routePoints(for: participant.name)
+            guard points.count >= 2 else { continue }
+            let batch = MeshBatch()
+            let width: Float = participant.name.hasPrefix("Pedestrian_") ? 0.008 : 0.011
+            for index in 0..<(points.count - 1) {
+                let a = points[index], b = points[index + 1]
+                let delta = b - a
+                let length = simd_length(SIMD2<Float>(delta.x, delta.z))
+                guard length > 0.001 else { continue }
+                let heading = SIMD2<Float>(delta.x, delta.z) / length
+                var m = float4x4(IntersectionScene.orientation(heading: heading))
+                let mid = (a + b) / 2
+                m.columns.3 = SIMD4<Float>(mid.x, mid.y, mid.z, 1)
+                batch.addBox(size: [width, 0.0012, length + width], transform: m)
+            }
+            // Arrow head: two short bars at ±35° behind the tip.
+            let tip = points[points.count - 1], before = points[points.count - 2]
+            let d = simd_normalize(SIMD2<Float>(tip.x - before.x, tip.z - before.z))
+            for side: Float in [-1, 1] {
+                let angle = side * 0.62
+                let back = SIMD2<Float>(-d.x * cos(angle) + d.y * sin(angle), -d.y * cos(angle) - d.x * sin(angle))
+                let length: Float = 0.034
+                var m = float4x4(IntersectionScene.orientation(heading: back))
+                let centre = SIMD3<Float>(tip.x + back.x * length / 2, tip.y, tip.z + back.y * length / 2)
+                m.columns.3 = SIMD4<Float>(centre.x, centre.y, centre.z, 1)
+                batch.addBox(size: [width, 0.0012, length], transform: m)
+            }
+            let color = participant.name.hasPrefix("Pedestrian_")
+                ? UIColor(red: 0.45, green: 0.80, blue: 1.0, alpha: 1)
+                : UIColor(red: 1.0, green: 0.84, blue: 0.25, alpha: 1)
+            if let arrow = batch.makeEntity(material: UnlitMaterial(color: color)) {
+                arrow.name = "Route_\(participant.name)"
+                container.addChild(arrow)
+            }
+        }
+        return container
     }
 
     /// The entity whose turn-signal should blink in this lesson, if any.
     var blinkingVehicle: String? {
-        self == .leftTurn ? "Vehicle_West" : nil
+        self == .leftTurn ? ARScenario.mapped("Vehicle_West") : nil
     }
 
     // MARK: - Animation
@@ -208,7 +318,7 @@ enum ARScenario: String, CaseIterable, Identifiable {
             return  // driven by OvertakeScene.overtake(in:tapTime:), which needs the cycle time
         }
         guard let spec = IntersectionScene.spec(named: name) else { return }
-        if self == .leftTurn && name == "Vehicle_West" {
+        if self == .leftTurn && name == ARScenario.mapped("Vehicle_West") {
             await turnLeft(spec, in: root)
             return
         }
@@ -221,30 +331,41 @@ enum ARScenario: String, CaseIterable, Identifiable {
         guard self == .trafficLights else { return }
         guard await wait(0.8) else { return }
         SoundManager.shared.play("signal_change")
-        for id in ["N", "S"] {
+        let mainRoad = ["N", "S"].map(ARScenario.mappedSignal)
+        let sideRoad = ["W", "E"].map(ARScenario.mappedSignal)
+        for id in mainRoad {
             if let signal = root.findRecursively(named: "TrafficSignal_\(id)") { setLamp(on: signal, to: "SignalAmber") }
         }
         guard await wait(1.0) else { return }
         SoundManager.shared.play("signal_change")
-        for id in ["N", "S"] {
+        for id in mainRoad {
             if let signal = root.findRecursively(named: "TrafficSignal_\(id)") { setLamp(on: signal, to: "SignalRed") }
         }
-        for id in ["W", "E"] {
+        for id in sideRoad {
             if let signal = root.findRecursively(named: "TrafficSignal_\(id)") { setLamp(on: signal, to: "SignalGreen") }
         }
     }
 
-    @MainActor
-    private func turnLeft(_ spec: VehicleSpec, in root: Entity) async {
+    /// Left turn of the base west vehicle, rotated into the current variant.
+    static func leftTurnPath() -> [(SIMD3<Float>, SIMD2<Float>, Double)] {
         let y = IntersectionScene.groundY
         let lane = IntersectionScene.laneOffset
-        let path: [(SIMD3<Float>, SIMD2<Float>, Double)] = [
+        let base: [(SIMD3<Float>, SIMD2<Float>, Double)] = [
             ([-0.07, y, lane], [1, 0], 1.3),
             ([0.03, y, 0.045], [1, -0.9], 0.8),
             ([lane, y, -0.045], [0.25, -1], 0.7),
             ([lane, y, -0.46], [0, -1], 1.8)
         ]
-        for (point, heading, duration) in path {
+        let r = variantRotation
+        return base.map { point, heading, duration in
+            let h = r.act(SIMD3<Float>(heading.x, 0, heading.y))
+            return (r.act(point), SIMD2<Float>(h.x, h.z), duration)
+        }
+    }
+
+    @MainActor
+    private func turnLeft(_ spec: VehicleSpec, in root: Entity) async {
+        for (point, heading, duration) in ARScenario.leftTurnPath() {
             move(root, spec.name, to: point, heading: heading, duration: duration, timing: .linear)
             guard await wait(duration) else { return }
         }

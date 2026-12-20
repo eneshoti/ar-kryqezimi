@@ -155,12 +155,17 @@ enum IntersectionScene {
         addTrafficSignal(to: root, id: "N", position: [-0.18, 0.014, -0.18], facing: [0, -1])
         addTrafficSignal(to: root, id: "S", position: [0.18, 0.014, 0.18], facing: [0, 1])
 
+        // Signs and crossing pedestrians hang under one pivot that the lesson variant rotates.
+        let pivot = Entity()
+        pivot.name = "LessonPivot"
+        root.addChild(pivot)
+
         // STOP sign for the west approach (visible only in the STOP lesson).
-        addStopSign(to: root, position: [-0.235, 0.014, 0.185], facing: [-1, 0])
+        addStopSign(to: pivot, position: [-0.235, 0.014, 0.185], facing: [-1, 0])
 
         // Priority-road signs on the main (north-south) road, shown in the STOP lesson.
-        addPrioritySign(to: root, position: [-0.19, 0.014, -0.235], facing: [0, -1])
-        addPrioritySign(to: root, position: [0.19, 0.014, 0.235], facing: [0, 1])
+        addPrioritySign(to: pivot, position: [-0.19, 0.014, -0.235], facing: [0, -1])
+        addPrioritySign(to: pivot, position: [0.19, 0.014, 0.235], facing: [0, 1])
 
         // People standing on the pavements keep the street alive in every lesson.
         addPedestrian(to: root, name: "Bystander_A", position: [0.30, 0.014, -0.19], heading: [-1, 0],
@@ -176,9 +181,9 @@ enum IntersectionScene {
         }
 
         // Pedestrians crossing the west crosswalk (visible only in the pedestrian lesson).
-        addPedestrian(to: root, name: "Pedestrian_A", position: [-0.17, 0.014, -0.19], heading: [0, 1],
+        addPedestrian(to: pivot, name: "Pedestrian_A", position: [-0.17, 0.014, -0.19], heading: [0, 1],
                       shirt: UIColor(red: 0.15, green: 0.42, blue: 0.78, alpha: 1))
-        addPedestrian(to: root, name: "Pedestrian_B", position: [-0.19, 0.014, 0.19], heading: [0, -1],
+        addPedestrian(to: pivot, name: "Pedestrian_B", position: [-0.19, 0.014, 0.19], heading: [0, -1],
                       shirt: UIColor(red: 0.85, green: 0.30, blue: 0.20, alpha: 1))
 
         addSun(to: root)

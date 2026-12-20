@@ -37,7 +37,7 @@ final class MeshBatch {
         }
     }
 
-    func makeEntity(material: SimpleMaterial) -> ModelEntity? {
+    func makeEntity(material: Material) -> ModelEntity? {
         guard !isEmpty else { return nil }
         var descriptor = MeshDescriptor(name: "batch")
         descriptor.positions = MeshBuffers.Positions(positions)

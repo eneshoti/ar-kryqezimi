@@ -151,8 +151,6 @@ enum OvertakeScene {
         // Traffic.
         let learner = IntersectionScene.makeVehicleEntity(name: "Vehicle_Overtake", asset: "jeep", length: 0.14,
                                                           halfWidth: 0.030, tappable: true)
-        CrashTrail.mark("Parakalimi: tabela KALO/PRIT")
-        learner.addChild(makeSignal())
         root.addChild(learner)
         let truck = IntersectionScene.makeVehicleEntity(name: "Truck_Slow", asset: "tata", length: 0.16,
                                                         halfWidth: 0.032, tappable: false)
@@ -167,29 +165,6 @@ enum OvertakeScene {
         root.findRecursively(named: "Sun")?.name = "RoadSun"
         reset(in: root)
         return root
-    }
-
-    /// Floating "KALO" (green) / "PRIT" (red) sign above the learner's car; the coordinator toggles and billboards it.
-    static func makeSignal() -> Entity {
-        let signal = Entity()
-        signal.name = "OvertakeSignal"
-        signal.position = [0, 0.125, 0]
-        for (name, text, color) in [("OvertakeGo", "KALO", UIColor(red: 0.12, green: 0.78, blue: 0.35, alpha: 1)),
-                                    ("OvertakeWait", "PRIT", UIColor(red: 0.92, green: 0.22, blue: 0.18, alpha: 1))] {
-            let group = Entity()
-            group.name = name
-            let plate = ModelEntity(mesh: .generateBox(size: [0.085, 0.036, 0.006], cornerRadius: 0.0025),
-                                    materials: [UnlitMaterial(color: color)])
-            group.addChild(plate)
-            let mesh = MeshResource.generateText(text, extrusionDepth: 0.002,
-                                                 font: .systemFont(ofSize: 0.022, weight: .heavy))
-            let label = ModelEntity(mesh: mesh, materials: [UnlitMaterial(color: .white)])
-            label.position = [-mesh.bounds.center.x, -mesh.bounds.center.y, 0.0032]
-            group.addChild(label)
-            group.isEnabled = false
-            signal.addChild(group)
-        }
-        return signal
     }
 
     // MARK: - Positions and motion

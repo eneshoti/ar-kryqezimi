@@ -91,7 +91,7 @@ enum OvertakeScene {
         IntersectionScene.addBox(to: root, name: "BasePlate", size: [1.82, 0.010, 0.62], position: [0, -0.005, 0],
                                  color: basePlate, roughness: 0.8)
         IntersectionScene.addBox(to: root, name: "Verge", size: [1.80, 0.008, 0.60], position: [0, 0.004, 0],
-                                 color: hill, roughness: 0.95)
+                                 color: grass, roughness: 0.95)
         IntersectionScene.addBox(to: root, name: "Asphalt", size: [1.80, 0.0066, 0.17], position: [0, 0.0033 + 0.0012, 0],
                                  color: asphalt, roughness: 0.95)
 

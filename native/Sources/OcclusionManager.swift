@@ -1,3 +1,10 @@
+// ======================================================================
+// OcclusionManager.swift
+// Occlusion me LiDAR: objektet reale (dora, muri) fshehin skenën virtuale kur janë para saj.
+// Problemi i parë: vetë tavolina e "priste" kryqëzimin. Zgjidhja: makeDescriptor hedh faqet e dyshemesë,
+// tavolinës dhe tavanit, dhe faqet e sheshta afër rrafshit të tavolinës; mbeten vetëm objektet që dalin lart.
+// ======================================================================
+
 import ARKit
 import Metal
 import RealityKit
@@ -85,6 +92,8 @@ final class OcclusionManager {
     }
 
     /// Background thread: reads the LiDAR mesh and keeps only the faces that should hide the scene.
+    // SHPJEGIM: lexon pikat dhe trekëndëshat e LiDAR-it, i kthen në koordinata të botës dhe i mban vetëm
+    // ato që nuk janë dysheme/tavolinë. Ekzekutohet në thread të veçantë që të mos ngrijë kamera.
     private static func makeDescriptor(from anchor: ARMeshAnchor, planeY: Float) -> MeshDescriptor? {
         let geometry = anchor.geometry
         let vertices = geometry.vertices

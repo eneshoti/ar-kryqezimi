@@ -1,3 +1,13 @@
+// ======================================================================
+// ARExperienceView.swift
+// Zemra e AR-it. Lidh ARKit/RealityKit me SwiftUI.
+// 1. makeUIView: nis sesionin ARKit (gjen sipërfaqe horizontale, LiDAR mesh kur ka).
+// 2. handleTap: prekja e parë vendos kryqëzimin në tavolinë (raycast), prekjet e tjera janë përgjigje.
+// 3. processTap: e dërgon përgjigjen te LessonSession dhe shfaq pasojën (makina kalon / kartë "Jo ende" / pothuajse përplasje).
+// 4. tick: thirret në çdo kornizë (rreth 60 herë në sekondë) për animacionet dhe gjestet.
+// Coordinator është "truri" që merr ngjarjet nga ARKit (anchors, frames) dhe nga prekjet.
+// ======================================================================
+
 import SwiftUI
 import RealityKit
 import ARKit
@@ -14,10 +24,14 @@ struct ARExperienceView: UIViewRepresentable {
         Coordinator(status: $status, isPlaced: $isPlaced, session: session)
     }
 
+    // SHPJEGIM: konfigurimi i ARKit. planeDetection gjen tavolinën; sceneReconstruction (LiDAR) jep mesh-in
+    // e dhomës për occlusion; personSegmentation lejon që dora të fshehë skenën.
     func makeUIView(context: Context) -> ARView {
         let arView = ARView(frame: .zero)
         context.coordinator.arView = arView
         arView.automaticallyConfigureSession = false
+        // SHËNIM: occlusion-i i RealityKit mbetet i fikur, sepse priste skenën gabimisht. Në vend të tij
+        // përdorim OcclusionManager, që e filtron mesh-in (tavolina nuk e fsheh më kryqëzimin).
         // Keep environment lighting, but disable RealityKit's LiDAR mesh occlusion.
         // The current device test showed false mesh intersections hiding virtual geometry.
         arView.environment.sceneUnderstanding.options.insert(.receivesLighting)
@@ -378,6 +392,7 @@ struct ARExperienceView: UIViewRepresentable {
         }
 
         @MainActor
+        // SHPJEGIM: "pothuajse përplasja" pas një gabimi: makina hyn pak në kryqëzim dhe frenon fort.
         private func lurch(_ name: String, distance: Float, in root: Entity) {
             guard let spec = IntersectionScene.spec(named: name),
                   let entity = root.findRecursively(named: name), let parent = entity.parent else { return }
@@ -558,6 +573,7 @@ struct ARExperienceView: UIViewRepresentable {
         }
 
         /// Per-frame update (main thread).
+        // SHPJEGIM: thirret në çdo kornizë. Përditëson animacionet e parakalimit, kartat që kthehen nga kamera dhe gjestet.
         func tick(deltaTime: Float) {
             elapsed += deltaTime
             guard let arView else { return }
@@ -609,6 +625,7 @@ struct ARExperienceView: UIViewRepresentable {
 
         // MARK: - Tapping a vehicle or pedestrian
 
+        // SHPJEGIM: nga pika 2D e ekranit gjen entitetin 3D të prekur (hit test) dhe kthen emrin e makinës/këmbësorit.
         private func lessonTargetName(at point: CGPoint) -> String? {
             guard let arView else { return nil }
             for hit in arView.hitTest(point, query: .all, mask: .all) {
@@ -624,6 +641,8 @@ struct ARExperienceView: UIViewRepresentable {
         }
 
         @MainActor
+        // SHPJEGIM: përgjigja e studentit. LessonSession vendos nëse është e saktë; këtu shfaqim pasojën:
+        // saktë = makina kalon me numër; gabim = kartë e kuqe, bori, dridhje dhe pothuajse përplasje (lurch).
         private func processTap(on name: String) {
             guard let root = placedScene else { return }
             let scenario = lesson.scenario
@@ -863,6 +882,8 @@ struct ARExperienceView: UIViewRepresentable {
 
         // MARK: - Gestures
 
+        // SHPJEGIM: çdo prekje në ekran vjen këtu. Para vendosjes: raycast nga pika e prekjes drejt
+        // sipërfaqes horizontale dhe vendos kryqëzimin (AnchorEntity). Pas vendosjes: gjen makinën e prekur.
         @objc func handleTap(_ recognizer: UITapGestureRecognizer) {
             guard let arView else { return }
             let point = recognizer.location(in: arView)

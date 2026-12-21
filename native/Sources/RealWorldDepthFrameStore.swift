@@ -1,3 +1,8 @@
+// ======================================================================
+// RealWorldDepthFrameStore.swift
+// Ruan kornizën e fundit të thellësisë nga LiDAR për ekranin e diagnostikimit.
+// ======================================================================
+
 import ARKit
 import CoreGraphics
 import Foundation

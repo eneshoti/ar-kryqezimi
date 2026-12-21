@@ -1,8 +1,17 @@
+// ======================================================================
+// BuildingFactory.swift
+// Ndërtesat procedurale (apartament, dyqan, shtëpi, kafe) të krijuara me kuti.
+// E RËNDËSISHME: MeshBatch i bashkon të gjitha kutitë me të njëjtin material në NJË mesh.
+// Pa këtë, skena kishte rreth 900 entitete dhe aplikacioni rrëzohej nga memoria pas kornizës së parë.
+// ======================================================================
+
 import RealityKit
 import UIKit
 
 /// Collects many boxes into ONE mesh per material, so a building is ~10 draw calls instead of hundreds
 /// of separate entities (which made the first frames allocate memory fast and kill the app).
+// SHPJEGIM: mbledh shumë kuti në një mesh të vetëm. 1 entitet me 1000 trekëndësha është shumë më i lehtë
+// për telefonin se 100 entitete me 10 trekëndësha secili.
 final class MeshBatch {
     private var positions: [SIMD3<Float>] = []
     private var normals: [SIMD3<Float>] = []

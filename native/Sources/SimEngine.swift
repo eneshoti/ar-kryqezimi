@@ -1,3 +1,12 @@
+// ======================================================================
+// SimEngine.swift
+// Motori i simulatorit. Në çdo kornizë: lëviz makinën, kontrollon rregullat, lëviz trafikun dhe këmbësorët,
+// dhe ia jep ndërfaqes gjendjen (SimState).
+// - openPortal: krijon "dritaren" AR 1 m para përdoruesit; qyteti shihet vetëm përmes saj.
+// - checkRules: shpejtësia, korsia, STOP, semafori, këmbësorët, sinjalet, përplasjet. Çdo gabim ka edhe "pse"-në.
+// - Detyrat: start(_:) nis një detyrë, updateMission() ndjek rrugën dhe finishin.
+// ======================================================================
+
 import Foundation
 import RealityKit
 import UIKit
@@ -236,6 +245,8 @@ final class SimEngine {
     // MARK: - Lane assist
 
     /// Small steering correction toward the centre of the lane (right lane on two-way roads).
+    // SHPJEGIM (ndihma e korsisë): sa larg qendrës së korsisë së djathtë je dhe sa i shtrembër je ndaj rrugës;
+    // kthen një korrigjim të vogël timoni. Punon vetëm kur studenti nuk e prek timonin.
     private func assistSteer() -> Float {
         guard car.speed > 1, let hit = map.nearestRoad(to: car.position) else { return 0 }
         let road = map.roads[hit.road]
@@ -281,6 +292,8 @@ final class SimEngine {
     // MARK: - Portal ("the big window that opens onto Ulcinj")
 
     /// Opens the window 0.9 m in front of the phone, upright and facing it, and starts the drive.
+    // SHPJEGIM: "dritarja" AR. Rreth përdoruesit vendosim mure me OcclusionMaterial (të padukshme, por fshehin
+    // çdo gjë virtuale pas tyre) me një vrimë përpara. Qyteti shihet vetëm nga vrima, dhoma reale kudo tjetër.
     func openPortal(in arView: ARView) {
         anchor?.removeFromParent()
         let camera = arView.cameraTransform
@@ -372,6 +385,7 @@ final class SimEngine {
 
     // MARK: - Per-frame update
 
+    // SHPJEGIM: cikli kryesor, në çdo kornizë: ndihma e korsisë → fizika e makinës → rregullat → detyra → trafiku.
     func update(dt rawDt: Float, cameraRoll: Float) {
         guard anchor != nil else { return }
         let dt = min(rawDt, 0.05)
@@ -491,6 +505,7 @@ final class SimEngine {
     private var ruleTick = 0
     private var wasInRoundabout = false
 
+    // SHPJEGIM: kontrolli i rregullave si në provimin praktik. Çdo shkelje → record(): pikë të humbura + "pse".
     private func checkRules(dt: Float) {
         travelled += abs(car.speed) * dt
         ruleTick += 1
@@ -603,6 +618,7 @@ final class SimEngine {
     enum Phase { case green, amber, red }
 
     /// 32 s cycle: north–south green 0–12, amber 12–15; east–west green 16–28, amber 28–31; 1 s all red between.
+    // SHPJEGIM: semaforët veri-jug dhe lindje-perëndim ndërrohen, me 1 s të kuqe për të gjithë në mes.
     func signalPhase(_ index: Int) -> Phase {
         let group = index < signalGroup.count ? signalGroup[index] : 0
         let t = (elapsed + (group == 0 ? 0 : 16)).truncatingRemainder(dividingBy: 32)

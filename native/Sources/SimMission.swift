@@ -1,3 +1,9 @@
+// ======================================================================
+// SimMission.swift
+// Detyrat e simulatorit: rruga që duhet ndjekur, udhëzimet si GPS dhe finishi.
+// project(_:from:to:) gjen sa metra ke ecur përgjatë rrugës, që udhëzimi i radhës të shfaqet në kohë.
+// ======================================================================
+
 import Foundation
 import simd
 
@@ -53,6 +59,7 @@ struct SimMission: Identifiable {
     }
 
     /// Nearest point of the route to `p`, searched only between `from` and `to` metres along it.
+    // SHPJEGIM: projekton pozicionin e makinës mbi vijën e rrugës: s = metra të ecur, distance = sa larg rrugës je.
     func project(_ p: SIMD2<Float>, from: Float, to: Float) -> (s: Float, distance: Float) {
         guard route.count > 1 else { return (0, 0) }
         var best: (Float, Float) = (0, .infinity)

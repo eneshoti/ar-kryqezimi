@@ -1,3 +1,9 @@
+// ======================================================================
+// SimMap.swift
+// Harta e simulatorit, e lexuar nga Resources/Map/ulqin.json (rrugët, ndërtesat, deti, shenjat).
+// nearestRoad(to:) gjen rrugën më të afërt dhe sa larg qendrës je: përdoret për rregullat (korsia, dalja nga rruga).
+// ======================================================================
+
 import Foundation
 import simd
 
@@ -61,6 +67,7 @@ struct SimMap: Decodable {
     }
 
     /// Nearest road centre line to `p`.
+    // SHPJEGIM: kalon nëpër çdo segment rruge dhe gjen pikën më të afërt; lateral > 0 do të thotë djathtas vijës.
     func nearestRoad(to p: SIMD2<Float>) -> RoadHit? {
         var best: RoadHit?
         for (r, road) in roads.enumerated() {

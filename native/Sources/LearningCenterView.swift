@@ -1,3 +1,8 @@
+// ======================================================================
+// LearningCenterView.swift
+// Qendra e mësimit (pa AR): rregullat me tekst dhe pyetje me alternativa, me shpjegim pas përgjigjes.
+// ======================================================================
+
 import SwiftUI
 
 private struct TrafficScenario: Identifiable {

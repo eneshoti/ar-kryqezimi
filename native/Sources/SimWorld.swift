@@ -1,3 +1,10 @@
+// ======================================================================
+// SimWorld.swift
+// Ndërton botën 3D të simulatorit nga harta: rrugë, vija, vendkalime, ndërtesa, deti, pemë, mure, shenja.
+// Të gjitha format me të njëjtin material bashkohen në një mesh (njësoj si BuildingFactory) për performancë.
+// Ndërtesat janë poligone që ndahen në trekëndësha me metodën "ear clipping".
+// ======================================================================
+
 import RealityKit
 import UIKit
 
@@ -292,6 +299,7 @@ enum SimWorld {
     }
 
     /// Fills a simple polygon (convex or concave) with ear clipping.
+    // SHPJEGIM: "ear clipping": pret nga poligoni një trekëndësh "vesh" në një kohë, deri sa të mbetet asgjë.
     private static func fill(_ ring: [SIMD2<Float>], y: Float, into tris: Triangles) {
         var pts = ring
         if pts.count > 2, pts.first == pts.last { pts.removeLast() }

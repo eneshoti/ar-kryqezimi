@@ -1,3 +1,9 @@
+// ======================================================================
+// ModelAssetLoader.swift
+// Ngarkon modelet USDZ (makina, shenja) dhe i përshtat në madhësinë e duhur.
+// Nëse një model mungon, aplikacioni përdor formë të thjeshtë me kod dhe nuk rrëzohet.
+// ======================================================================
+
 import Combine
 import Foundation
 import RealityKit

@@ -1,3 +1,10 @@
+// ======================================================================
+// IntersectionScene.swift
+// Ndërton kryqëzimin 3D me kod: rrugët, vijat, trotuaret, semaforët, shenjat, makinat, këmbësorët, ndërtesat.
+// Njësitë janë metra (skena reduktohet për tavolinë me `scale`). Boshtet: +X lindje, +Z jug, +Y lart.
+// Makinat shikojnë nga -Z; `orientation(heading:)` i rrotullon drejt drejtimit të lëvizjes.
+// ======================================================================
+
 import RealityKit
 import UIKit
 

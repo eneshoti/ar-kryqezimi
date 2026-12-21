@@ -1,3 +1,10 @@
+// ======================================================================
+// LessonSession.swift
+// Logjika e një mësimi, pa AR (mund të testohet më vete).
+// Mban fazën (përgjigje / rezultat), prekjet e pranuara, gabimet, yjet dhe provimin (5 situata, kalohet me 80%).
+// Funksioni kryesor: handleTap(_:) vendos nëse prekja është e saktë, e gabuar apo shumë e hershme.
+// ======================================================================
+
 import Foundation
 import Combine
 
@@ -114,6 +121,7 @@ final class LessonSession: ObservableObject {
     var examMaxScore: Int { examItems.count * 3 }
     var examPassed: Bool { examMaxScore > 0 && Double(examScore) / Double(examMaxScore) >= 0.8 }
 
+    // SHPJEGIM: provimi = 5 mësime të rastësishme pa ndihmë; kalohet me 80% (shiko advance()).
     func startExam() {
         examItems = Array(ARScenario.allCases.shuffled().prefix(5))
         examIndex = 0
@@ -227,6 +235,11 @@ final class LessonSession: ObservableObject {
 
     // MARK: - Taps
 
+    // SHPJEGIM (logjika kryesore e rregullave):
+    // 1. Gjej rank-un më të ulët ndër ata që s'kanë kaluar ende: ai duhet të kalojë tani.
+    // 2. Nëse makina e prekur ka rank më të lartë → GABIM (kthen arsyen e rregullit).
+    // 3. Nëse ai para saj ende s'ka dalë nga kryqëzimi → "prit" (shumë herët, pa gabim).
+    // 4. Përndryshe → SAKTË; ruajmë radhën dhe kur del nga kryqëzimi (clearAt).
     func handleTap(_ name: String, now: Date = Date()) -> TapOutcome {
         guard phase == .answering, explainStep == nil,
               let tapped = scenario.participants.first(where: { $0.name == name }),

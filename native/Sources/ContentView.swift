@@ -1,3 +1,11 @@
+// ======================================================================
+// ContentView.swift
+// Ndërfaqja kryesore (SwiftUI): ekrani i parë, shiriti i mësimit në AR, panelet poshtë.
+// Rrjedha: Kreu → "Hap laboratorin AR" → vendos kryqëzimin → përgjigju → rezultati → mësimi tjetër.
+// "Mëso sot" ruan rezultatet në pajisje (AppStorage) dhe zgjedh mësimin që duhet përsëritur (përsëritje me intervale).
+// Kjo pjesë vetëm SHFAQ gjendjen; logjika e mësimit është te LessonSession, AR-i te ARExperienceView.
+// ======================================================================
+
 import SwiftUI
 
 struct ContentView: View {

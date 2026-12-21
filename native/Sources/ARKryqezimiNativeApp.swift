@@ -1,3 +1,10 @@
+// ======================================================================
+// ARKryqezimiNativeApp.swift
+// Pika e nisjes së aplikacionit.
+// - `ARKryqezimiNativeApp` hap ekranin kryesor (ContentView).
+// - `AppDelegate` kyç orientimin: portret për mësimet, horizontal për simulatorin.
+// ======================================================================
+
 import SwiftUI
 import UIKit
 

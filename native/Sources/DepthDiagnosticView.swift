@@ -1,3 +1,8 @@
+// ======================================================================
+// DepthDiagnosticView.swift
+// Ekran testi për thellësinë e LiDAR-it (Metal). Përdoret vetëm për diagnostikim, jo në mësime.
+// ======================================================================
+
 import SwiftUI
 import ARKit
 import Metal

@@ -1,3 +1,10 @@
+// ======================================================================
+// DrivingSimulatorView.swift
+// Kabina e simulatorit (horizontal): timoni majtas, paneli dhe marshet në mes, pedalet djathtas,
+// zgjedhja e detyrës, udhëzimi sipër, harta e vogël dhe karta e rezultatit me yje.
+// SimARView lidh ARView me SimEngine dhe e thërret update() në çdo kornizë.
+// ======================================================================
+
 import SwiftUI
 import RealityKit
 import ARKit

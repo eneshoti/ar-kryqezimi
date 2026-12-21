@@ -1,3 +1,8 @@
+// ======================================================================
+// EntityExtensions.swift
+// Funksione ndihmëse për RealityKit: gjen entitetet sipas emrit në të gjithë pemën e skenës.
+// ======================================================================
+
 import RealityKit
 
 extension Entity {

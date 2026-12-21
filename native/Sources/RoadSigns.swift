@@ -1,3 +1,9 @@
+// ======================================================================
+// RoadSigns.swift
+// Shenjat e trafikut të krijuara me kod: STOP (tetëkëndësh), rrugë me përparësi (romb),
+// jep përparësi (trekëndësh), teksti në asfalt dhe "dhëmbët e peshkaqenit" (vija e lëshimit të përparësisë).
+// ======================================================================
+
 import RealityKit
 import UIKit
 

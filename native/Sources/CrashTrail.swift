@@ -1,3 +1,9 @@
+// ======================================================================
+// CrashTrail.swift
+// Mjet diagnostikimi: shkruan hapat e fundit në disk. Nëse aplikacioni rrëzohet,
+// në hapjen tjetër shohim cili ishte hapi i fundit para rrëzimit (kështu u gjet problemi i memories).
+// ======================================================================
+
 import Foundation
 import Darwin
 import os

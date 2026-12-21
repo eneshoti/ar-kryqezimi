@@ -1,3 +1,9 @@
+// ======================================================================
+// HandGestureTracker.swift
+// Gjestet me dorë (opsionale) me Apple Vision.
+// Pëllëmbë e hapur = situata tjetër, gishti tregues = zgjidh. Funksionon vetëm me dritë të mirë, prandaj është shtesë.
+// ======================================================================
+
 import ARKit
 import UIKit
 import Vision

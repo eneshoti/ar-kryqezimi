@@ -1,3 +1,8 @@
+// ======================================================================
+// SceneEnvironment.swift
+// Ndriçimi i skenës: ditë, vrenjtur, muzg, natë (dielli, ngjyrat, dritat e rrugës).
+// ======================================================================
+
 import RealityKit
 import UIKit
 

@@ -1,3 +1,8 @@
+// ======================================================================
+// SpatialSound.swift
+// Zë 3D: tingulli luhet NGA entiteti (makina, sirena), prandaj dëgjohet nga ana ku ndodhet në hapësirë.
+// ======================================================================
+
 import Foundation
 import RealityKit
 

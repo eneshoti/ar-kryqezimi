@@ -1,3 +1,9 @@
+// ======================================================================
+// DriverView.swift
+// "Pamja e shoferit": një ARView e dytë e vogël që tregon kryqëzimin nga xhami i makinës së zgjedhur.
+// Dritarja qëndron pezull mbi skenë në AR, jo e ngjitur në ekran.
+// ======================================================================
+
 import ARKit
 import RealityKit
 import UIKit

@@ -1,3 +1,12 @@
+// ======================================================================
+// ARScenario.swift
+// Të dhënat e 8 mësimeve (skenarëve).
+// Për secilin: kush merr pjesë, RADHA e saktë (rank: 1 kalon i pari, i njëjti rank = kalojnë bashkë),
+// arsyeja kur gabon, shpjegimi pozitiv, fraza "Mbaj mend" dhe pyetja e kujtesës.
+// `variant` e rrotullon situatën me 90°, 180° ose 270°: rregulli mbetet i njëjtë, por makinat ndërrojnë vendet,
+// që studenti të mos e mësojë përmendësh pozicionin.
+// ======================================================================
+
 import Foundation
 import RealityKit
 import UIKit
@@ -36,6 +45,7 @@ enum ARScenario: String, CaseIterable, Identifiable {
     /// The whole situation is rotated by `variant` × 90° around the junction, so each role is played by a
     /// different vehicle from a different side. Memorising "the truck goes first" no longer works.
     /// Set by LessonSession on every reset (0 for the overtaking lesson).
+    // SHPJEGIM: 0, 1, 2 ose 3 → rrotullim 0°, 90°, 180°, 270°.
     static var variant = 0
 
     static var variantRotation: simd_quatf {
@@ -60,6 +70,7 @@ enum ARScenario: String, CaseIterable, Identifiable {
         return signalVehicles.first { $0.value == physical }?.key ?? id
     }
 
+    // SHPJEGIM: lista e pjesëmarrësve me rank (radha e kalimit) pas rrotullimit të variantit.
     var participants: [Participant] {
         let texts = whyTexts
         return baseParticipants.map {
@@ -385,6 +396,7 @@ enum ARScenario: String, CaseIterable, Identifiable {
         return [start, start + forward * 0.34]
     }
 
+    // SHPJEGIM: shigjetat në asfalt që tregojnë ku do të shkojë çdo makinë (si në figurat e testit zyrtar).
     func makeRouteArrows() -> Entity {
         let container = Entity()
         container.name = "RouteArrows"

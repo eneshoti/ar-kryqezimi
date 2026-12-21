@@ -1,3 +1,10 @@
+// ======================================================================
+// OvertakeScene.swift
+// Mësimi i parakalimit: rrugë me dy kahje dhe makina që vijnë përballë.
+// isSafe(at:) llogarit nëse korsia përballë mbetet e lirë gjatë GJITHË manovrës nga momenti i prekjes.
+// Lëvizja llogaritet në çdo kornizë (jo me animacione të gatshme) që të jetë e butë.
+// ======================================================================
+
 import RealityKit
 import UIKit
 
@@ -80,6 +87,7 @@ enum OvertakeScene {
     }
 
     /// Safe only if the manoeuvre also works a little earlier and later: human and animation timing slack.
+    // SHPJEGIM: a është e sigurt të fillosh parakalimin në këtë sekondë? (korsia përballë e lirë gjatë gjithë manovrës)
     static func isSafe(at tap: Double) -> Bool {
         tap >= 0 && tap < cycleLength - manoeuvreDuration
             && isSafeExactly(at: tap - 0.25) && isSafeExactly(at: tap) && isSafeExactly(at: tap + 0.25)

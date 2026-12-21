@@ -1,3 +1,10 @@
+// ======================================================================
+// SimCar.swift
+// Fizika e makinës në simulator: timoni, gazi, frena, marshet (automatik, manual i lehtë, manual real).
+// step(dt:) llogarit një hap kohe (rreth 1/60 s): përshpejtimi sipas marshit, fikja e motorit në manual,
+// dhe lëvizja me modelin "biçikletë" (rrotat e para kthehen, makina rrotullohet rreth boshtit të pasmë).
+// ======================================================================
+
 import Foundation
 import simd
 
@@ -76,6 +83,7 @@ struct SimCar {
         return nil
     }
 
+    // SHPJEGIM: një hap fizike. Kthen ngjarje (motori u fik, marsh pa friksion) që SimEngine i kthen në gabime.
     mutating func step(dt: Float, input: SimInputs, tilt: Float) -> [Event] {
         var events: [Event] = []
         let mode = input.transmission
